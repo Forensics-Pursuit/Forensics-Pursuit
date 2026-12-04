@@ -1,0 +1,171 @@
+# Builds Windows, Linux and macOS distributions of the Ren'Py games in
+# "Game/ROP 2026/Sana" and pushes them to itch.io with butler.
+#
+# Which games get built: every project in that folder whose game/options.rpy
+# has an (uncommented) `define build.itch_project = "user/game"` line. That
+# value is the itch.io page the builds go to. Projects without it are skipped.
+#
+# itch.io channels are named "<build.name>-win", "-linux" and "-mac"
+# (lowercased), so several games can share one itch.io page without
+# overwriting each other, and itch.io tags each upload with its platform.
+#
+# Setup: add an itch.io API key (https://itch.io/user/settings/api-keys) as the
+# repository secret BUTLER_API_KEY. The itch.io page must already exist.
+
+name: Sana games → itch.io
+
+on:
+  workflow_dispatch:
+    inputs:
+      upload:
+        description: Upload the builds to itch.io (off = build only)
+        type: boolean
+        default: true
+  push:
+    branches: [main]
+    paths:
+      - "Game/ROP 2026/Sana/**"
+      - "!Game/ROP 2026/Sana/*-dists/**"
+      - ".github/workflows/sana-itch-release.yml"
+
+concurrency:
+  group: sana-itch-release
+  cancel-in-progress: false
+
+env:
+  RENPY_VERSION: "8.5.2"
+  GAMES_DIR: "Game/ROP 2026/Sana"
+
+jobs:
+  discover:
+    name: Find games to build
+    runs-on: ubuntu-latest
+    outputs:
+      games: ${{ steps.find.outputs.games }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            Game/ROP 2026/Sana
+
+      - id: find
+        name: Read build settings from options.rpy
+        run: |
+          games='[]'
+          for opts in "$GAMES_DIR"/*/game/options.rpy; do
+            [ -f "$opts" ] || continue
+            project=$(dirname "$(dirname "$opts")")
+            itch=$(sed -nE 's/^define build\.itch_project *= *"([^"]+)".*/\1/p' "$opts" | head -1)
+            if [ -z "$itch" ]; then
+              echo "Skipping $project: no build.itch_project in options.rpy"
+              continue
+            fi
+            name=$(sed -nE 's/^define build\.name *= *"([^"]+)".*/\1/p' "$opts" | head -1)
+            version=$(sed -nE 's/^define config\.version *= *"([^"]+)".*/\1/p' "$opts" | head -1)
+            if [ -z "$name" ] || [ -z "$version" ]; then
+              echo "::error file=$opts::build.name or config.version is missing"
+              exit 1
+            fi
+            echo "Found $project → $itch ($name $version)"
+            games=$(jq -c --arg project "$project" --arg itch "$itch" \
+                          --arg name "$name" --arg version "$version" \
+              '. + [{project: $project, itch: $itch, name: $name, version: $version}]' <<<"$games")
+          done
+          echo "games=$games" >> "$GITHUB_OUTPUT"
+
+  build:
+    name: ${{ matrix.game.name }}
+    needs: discover
+    if: needs.discover.outputs.games != '[]'
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        game: ${{ fromJSON(needs.discover.outputs.games) }}
+    env:
+      PROJECT: ${{ matrix.game.project }}
+      ITCH_PROJECT: ${{ matrix.game.itch }}
+      BUILD_NAME: ${{ matrix.game.name }}
+      VERSION: ${{ matrix.game.version }}
+      SDK_DIR: ${{ github.workspace }}/.build/renpy-sdk
+      DIST_DIR: ${{ github.workspace }}/.build/dist
+      SDL_AUDIODRIVER: dummy
+      SDL_VIDEODRIVER: dummy
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: |
+            Game/ROP 2026/Sana
+
+      - name: Cache Ren'Py SDK
+        id: sdk-cache
+        uses: actions/cache@v6
+        with:
+          path: .build/renpy-sdk
+          key: renpy-sdk-${{ env.RENPY_VERSION }}-linux
+
+      - name: Download Ren'Py SDK
+        if: steps.sdk-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p "$SDK_DIR"
+          curl -fsSL "https://www.renpy.org/dl/$RENPY_VERSION/renpy-$RENPY_VERSION-sdk.tar.bz2" \
+            | tar -xj -C "$SDK_DIR" --strip-components=1
+
+      - name: Build Windows, Linux and macOS packages
+        working-directory: .build/renpy-sdk
+        run: |
+          mkdir -p "$DIST_DIR"
+          ./renpy.sh launcher distribute "$GITHUB_WORKSPACE/$PROJECT" \
+            --destination "$DIST_DIR" --no-update \
+            --package win --package linux --package mac \
+            > "$DIST_DIR/../build.log" 2>&1 \
+            || { tail -c 4000 "$DIST_DIR/../build.log"; exit 1; }
+
+          base="$BUILD_NAME-$VERSION"
+          for f in "$base-win.zip" "$base-linux.tar.bz2" "$base-mac.zip"; do
+            if [ ! -f "$DIST_DIR/$f" ]; then
+              echo "::error::Ren'Py did not produce $f"
+              tail -c 4000 "$DIST_DIR/../build.log"
+              exit 1
+            fi
+          done
+          ls -lh "$DIST_DIR"
+
+      - name: Keep builds as workflow artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.game.name }}-${{ matrix.game.version }}
+          path: .build/dist/*
+          retention-days: 14
+          compression-level: 0
+
+      - name: Push to itch.io
+        if: github.event_name == 'push' || inputs.upload
+        env:
+          BUTLER_API_KEY: ${{ secrets.BUTLER_API_KEY }}
+        run: |
+          if [ -z "$BUTLER_API_KEY" ]; then
+            echo "::error::Add your itch.io API key as the repository secret BUTLER_API_KEY"
+            exit 1
+          fi
+
+          mkdir -p "$RUNNER_TEMP/butler"
+          curl -fsSL -o "$RUNNER_TEMP/butler.zip" \
+            https://broth.itch.zone/butler/linux-amd64/LATEST/archive/default
+          unzip -q "$RUNNER_TEMP/butler.zip" -d "$RUNNER_TEMP/butler"
+          butler="$RUNNER_TEMP/butler/butler"
+          chmod +x "$butler"
+          "$butler" -V
+
+          base="$BUILD_NAME-$VERSION"
+          channel=$(tr '[:upper:]' '[:lower:]' <<<"$BUILD_NAME")
+          userversion="$VERSION+${GITHUB_SHA::7}"
+
+          # butler takes a directory or a .zip, so unpack the Linux tarball
+          # (on Linux, which keeps the executable bits).
+          mkdir -p "$RUNNER_TEMP/linux"
+          tar -xjf "$DIST_DIR/$base-linux.tar.bz2" -C "$RUNNER_TEMP/linux"
+
+          "$butler" push "$DIST_DIR/$base-win.zip" "$ITCH_PROJECT:$channel-win" --userversion "$userversion"
+          "$butler" push "$RUNNER_TEMP/linux"      "$ITCH_PROJECT:$channel-linux" --userversion "$userversion"
+          "$butler" push "$DIST_DIR/$base-mac.zip" "$ITCH_PROJECT:$channel-mac" --userversion "$userversion"
