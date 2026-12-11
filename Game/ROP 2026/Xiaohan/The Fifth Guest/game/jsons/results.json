@@ -1,0 +1,25 @@
+{
+    "mistakes_file": "jsons/collection_mistakes.json",
+    "steps": [
+        {"category": "identify", "evidence": "Photo of Lamp (Far)", "label": "photographed the room overview?"},
+        {"category": "identify", "evidence": "Photo of Blood Splatter", "label": "photographed the blood spatter?"},
+        {"category": "identify", "evidence": "Photo of Lamp", "label": "photographed the lamp up close?"},
+        {"category": "identify", "evidence": "Photo of Blood Pool", "label": "photographed the blood pool?"},
+        {"category": "identify", "check": "results_check_presumptive_lamp", "label": "tested the lamp stain for blood?"},
+        {"category": "identify", "check": "results_check_presumptive_pool", "label": "tested the blood pool for blood?"},
+        {"category": "process", "check": "results_check_fingerprint_method", "label": "developed the print with Hungarian Red?"},
+        {"category": "process", "evidence": "Fingerprint Photo", "label": "photographed the developed print?"},
+        {"category": "collect", "check": "results_check_lamp_swab", "label": "swabbed the lamp stain?"},
+        {"category": "collect", "check": "results_check_pool_swab", "label": "swabbed the blood pool?"},
+        {"category": "collect", "evidence": "Fingerprint", "label": "lifted the fingerprint?"},
+        {"category": "preserve", "check": "results_check_swabs_in_tubes", "label": "put the swabs in tubes?"},
+        {"category": "preserve", "check": "results_check_all_sealed", "label": "bagged and sealed the evidence?"}
+    ],
+    "spots": [
+        {"id": "study", "name": "Study Overview", "image": "spot-study", "evidence": []},
+        {"id": "splatter", "name": "Blood Spatter", "image": "spot-splatter", "evidence": []},
+        {"id": "lamp", "name": "Lamp", "image": "spot-lamp", "evidence": []},
+        {"id": "fingerprint", "name": "Fingerprint", "image": "spot-fingerprint", "evidence": []},
+        {"id": "pool", "name": "Blood Pool", "image": "spot-pool", "evidence": []}
+    ]
+}
