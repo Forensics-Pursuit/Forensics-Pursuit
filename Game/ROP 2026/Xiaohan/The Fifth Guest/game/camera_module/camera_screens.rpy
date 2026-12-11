@@ -25,21 +25,18 @@ screen camera_preview_ui():
     $ _cur_loc = current_photo_location
     $ _ap_name = _cc.aperture_group[_cs.aperture]
     $ _ap_num = _ap_name.replace("F", "")
-    $ _alpha = _cc.iso_to_alpha.get(_cc.iso_group[_cs.iso_index], 1.0)
+    $ _exposure = camera_exposure_matrix(_cur_loc, _cs.iso_index, _cs.aperture)
     $ _img = camera_get_location_image(_cur_loc, _ap_num)
 
-    add _img xpos _cs.theme_x ypos _cs.theme_y anchor (0.5, 0.5) zoom _cs.theme_zoom alpha _alpha
+    add _img xpos _cs.theme_x ypos _cs.theme_y anchor (0.5, 0.5) zoom _cs.theme_zoom matrixcolor _exposure
 
     if _cs.show_info_overlay:
-        add Solid("#00000080") xpos 608 ypos 376 xysize (400, 240)
-        vbox:
-            xpos 608 ypos 376
-            xsize 500
-            ysize 240
-            spacing 6
-            text "ISO: [_cc.iso_group[_cs.iso_index]]" size 40 color "#ffffff" font _cc.font
-            text "Aperture: [_cc.aperture_group[_cs.aperture]]" size 40 color "#ffffff" font _cc.font
-            text "Focal Length: [_cs.focal_len]" size 40 color "#ffffff" font _cc.font
+        # Status strip along the top of the LCD.
+        $ _status = "ISO {}   {}   {}   {:.1f}x".format(
+            _cc.iso_group[_cs.iso_index], _ap_name, _cs.focal_len, _cs.theme_zoom
+        )
+        add Solid("#000000a0") xpos 608 ypos 376 xysize (800, 50)
+        text _status xpos 624 ypos 383 size 30 color "#ffffff" font _cc.font
 
     # Bottom control panel imagemap
     imagemap:
@@ -54,24 +51,14 @@ screen camera_preview_ui():
         hotspot (1547, 616, 47, 55) action SetField(_cs, "theme_y", _cs.theme_y - 0.02)
 
         # Zoom in / out
-        hotspot (1433, 350, 110, 110) action If(
-            (_cs.focal_len == "50mm" and _cs.theme_zoom < 2.0) or
-            (_cs.focal_len == "105mm" and _cs.theme_zoom < 4.0),
-            SetField(_cs, "theme_zoom", _cs.theme_zoom + 0.02),
-            Notify("Cannot zoom in further—please switch lenses first.")
-        )
-        hotspot (1575, 346, 117, 116) action If(
-            (_cs.focal_len == "50mm" and _cs.theme_zoom > 1.0) or
-            (_cs.focal_len == "105mm" and _cs.theme_zoom > 3.0),
-            SetField(_cs, "theme_zoom", _cs.theme_zoom - 0.02),
-            Notify("Cannot zoom out further—please switch lenses first.")
-        )
+        hotspot (1433, 350, 110, 110) action Function(camera_zoom_step, 1)
+        hotspot (1575, 346, 117, 116) action Function(camera_zoom_step, -1)
 
         # Aperture
         hotspot (433, 499, 133, 130) action SetField(_cs, "aperture", max(0, _cs.aperture - 1))
         hotspot (426, 343, 146, 127) action SetField(_cs, "aperture", min(3, _cs.aperture + 1))
 
-        # Take photo button → Python function, no jump
+        # Shutter
         hotspot (1663, 76, 187, 159) action Function(camera_take_photo)
 
         # ISO
@@ -79,14 +66,8 @@ screen camera_preview_ui():
         hotspot (422, 656, 153, 139) action SetField(_cs, "iso_index", min(4, _cs.iso_index + 1))
 
         # Focal length
-        hotspot (1432, 710, 287, 117) action [
-            SetField(_cs, "focal_len", "50mm"),
-            SetField(_cs, "theme_zoom", clamp(_cs.theme_zoom, 1.0, 2.0))
-        ]
-        hotspot (1434, 852, 281, 111) action [
-            SetField(_cs, "focal_len", "105mm"),
-            SetField(_cs, "theme_zoom", clamp(_cs.theme_zoom, 3.0, 4.0))
-        ]
+        hotspot (1432, 710, 287, 117) action Function(camera_set_lens, "50mm")
+        hotspot (1434, 852, 281, 111) action Function(camera_set_lens, "105mm")
 
         # Info toggle
         hotspot (529, 157, 120, 112) action ToggleField(_cs, "show_info_overlay")
@@ -155,20 +136,8 @@ screen photo_album():
             $ x, y = photo_location_list[i]
             $ x -= 60
             $ p = _cs.photo_data[idx]
-            $ aperture_number = _cc.aperture_group[p["aperture_index"]].replace("F", "")
-            $ img_path = camera_get_location_image(p["location"], aperture_number)
-            $ alpha_value = _cc.iso_to_alpha.get(_cc.iso_group[p["iso_index"]], 1.0)
-            $ zoom_value = p["zoom_level"] / 2.3
 
-            viewport:
-                xpos x
-                ypos y
-                anchor (0.5, 0.5)
-                xmaximum 400
-                ymaximum 300
-                draggable False
-                mousewheel False
-                add img_path xpos 0 ypos 0 zoom zoom_value alpha alpha_value
+            add camera_photo_view(p, 400) xpos x ypos y anchor (0.5, 0.5)
 
     # Clickable photo buttons
     for i in range(6):
@@ -214,14 +183,12 @@ screen photo_album():
 
     text "[current_page + 1] / [total_pages]" xpos 0.5 ypos 0.95 anchor (0.5, 0.5) size 40 color "#0f0f0f" font _cc.font
 
-    # Back button — just hide this screen
+    # Back
     imagebutton:
-        xpos 0.1
-        ypos 0.2
-        anchor (1.0, 1.0)
-        idle "back_button.png"
-        hover "back_button_hover.png"
-        at Transform(zoom=0.4)
+        xpos 24
+        ypos 24
+        idle "ui/left_arrow.png"
+        hover "ui/left_arrow_hover.png"
         action Function(camera_close_album)
 
     # Pagination
@@ -268,13 +235,7 @@ screen photo_viewer(index=0):
     $ lens_value = info["lens"]
     $ iso_value = _cc.iso_group[info["iso_index"]]
 
-    $ aperture_number = _cc.aperture_group[info["aperture_index"]].replace("F", "")
-    $ img_path = camera_get_location_image(info["location"], aperture_number)
-
-    $ x = round(500 + 900 * info["theme_x"])
-    $ y = round(100 + 670 * info["theme_y"])
-
-    add img_path xpos x ypos y zoom info["zoom_level"] anchor (0.5, 0.5) alpha _cc.iso_to_alpha.get(iso_value, 1.0)
+    add camera_photo_view(info, 830) xpos 960 ypos 544 anchor (0.5, 0.5)
 
     add "camera/single-photo.png"
 
@@ -286,12 +247,10 @@ screen photo_viewer(index=0):
 
     # Back to album
     imagebutton:
-        xpos 0.1
-        ypos 0.2
-        anchor (1.0, 1.0)
-        idle "back_button.png"
-        hover "back_button_hover.png"
-        at Transform(zoom=0.4)
+        xpos 24
+        ypos 24
+        idle "ui/left_arrow.png"
+        hover "ui/left_arrow_hover.png"
         action Function(camera_close_viewer)
 
     key "K_ESCAPE" action Function(camera_close_viewer)

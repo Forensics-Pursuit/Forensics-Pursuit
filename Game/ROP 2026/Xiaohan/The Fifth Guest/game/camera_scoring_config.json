@@ -1,11 +1,11 @@
 {
-  "version": "1.1",
-  "description": "Forensic-leaning photography scoring for The Fifth Guest. Optima favor CSI practice: F8–F11 for DOF, moderate ISO with lighting, macro for ridge detail.",
+  "version": "2.0",
+  "description": "Photo scoring for The Fifth Guest. Framing is scored from subject_center (the evidence's pixel position in the scene image); the optimal ISO and aperture also set the viewfinder's correct exposure.",
   "locations": {
     "shoeprint": {
       "name": "Shoeprint (No Scale)",
-      "type": "closeup",
-      "description": "Dust shoeprint on the study door floor without a scalebar",
+      "type": "midrange",
+      "description": "Mid-range photograph of the shoeprint showing where it lies by the door",
       "optimal_settings": {
         "lens": "50mm",
         "aperture_index": 1,
@@ -13,21 +13,15 @@
         "iso_index": 1,
         "iso_value": 200,
         "zoom_range": [
-          1.45,
-          1.85
+          1.3,
+          1.7
         ],
-        "zoom_optimal": 1.65,
+        "zoom_optimal": 1.5,
         "composition": {
-          "theme_x_range": [
-            0.44,
-            0.56
-          ],
-          "theme_y_range": [
-            0.56,
-            0.72
-          ],
-          "theme_x_optimal": 0.5,
-          "theme_y_optimal": 0.64
+          "subject_center": [
+            1078,
+            830
+          ]
         }
       },
       "requirements": {},
@@ -37,34 +31,28 @@
         "sharpness": 35,
         "completeness": 10
       },
-      "tips": "Use the 50mm at F8 and ISO 200. Keep the full impression in frame, camera square to the floor when possible."
+      "tips": "Mid-range shot: 50mm at about 1.5x, so the print is clear but the door frame still shows where it lies. F8 and ISO 200 are right for a flash-lit subject at this distance."
     },
     "shoeprint_scale": {
       "name": "Shoeprint (With Scale)",
       "type": "closeup",
-      "description": "Dust shoeprint documented with a scalebar for sizing reference",
+      "description": "Examination-quality close-up of the shoeprint with a scalebar",
       "optimal_settings": {
         "lens": "50mm",
         "aperture_index": 2,
         "aperture_value": "F11",
-        "iso_index": 1,
-        "iso_value": 200,
+        "iso_index": 0,
+        "iso_value": 100,
         "zoom_range": [
-          1.6,
+          1.8,
           2.0
         ],
-        "zoom_optimal": 1.8,
+        "zoom_optimal": 2.0,
         "composition": {
-          "theme_x_range": [
-            0.36,
-            0.52
-          ],
-          "theme_y_range": [
-            0.54,
-            0.7
-          ],
-          "theme_x_optimal": 0.44,
-          "theme_y_optimal": 0.62
+          "subject_center": [
+            1078,
+            830
+          ]
         }
       },
       "requirements": {},
@@ -75,34 +63,28 @@
         "completeness": 10
       },
       "critical": true,
-      "tips": "Stop down to F11 for print + scale sharpness. Keep ISO around 200 and include the scalebar in the same plane as the impression."
+      "tips": "Examination-quality photograph: fill the frame with the print and the scale (50mm, 2x), camera directly above and square to the floor. Use ISO 100 for fine tread detail and F11 so the print and the scale are both sharp."
     },
     "blood_splatter": {
       "name": "Blood Splatter",
-      "type": "overview",
-      "description": "Blood splatter pattern on the study floor",
+      "type": "closeup",
+      "description": "Close-up of the blood spatter pattern on the front of the desk",
       "optimal_settings": {
         "lens": "50mm",
         "aperture_index": 2,
         "aperture_value": "F11",
-        "iso_index": 2,
-        "iso_value": 300,
+        "iso_index": 1,
+        "iso_value": 200,
         "zoom_range": [
-          1.15,
-          1.5
+          1.7,
+          2.0
         ],
-        "zoom_optimal": 1.3,
+        "zoom_optimal": 1.9,
         "composition": {
-          "theme_x_range": [
-            0.3,
-            0.48
-          ],
-          "theme_y_range": [
-            0.46,
-            0.64
-          ],
-          "theme_x_optimal": 0.39,
-          "theme_y_optimal": 0.55
+          "subject_center": [
+            742,
+            705
+          ]
         }
       },
       "requirements": {},
@@ -112,34 +94,28 @@
         "sharpness": 30,
         "completeness": 10
       },
-      "tips": "Pattern documentation needs depth of field: use F11, ISO about 300, and a mid-wide frame so the whole pattern stays sharp."
+      "tips": "Close-up of a pattern: fill the frame with the stains (50mm, close to 2x) and stop down to F11 so every drop is in focus for pattern analysis. This close, ISO 200 is plenty."
     },
     "lamp_far": {
       "name": "Lamp (Far)",
-      "type": "overview",
-      "description": "Study lamp photographed from a distance for scene context",
+      "type": "overall",
+      "description": "Overall photograph: the desk, lamp and blood spatter in relation to the room",
       "optimal_settings": {
         "lens": "50mm",
-        "aperture_index": 2,
-        "aperture_value": "F11",
-        "iso_index": 0,
-        "iso_value": 100,
+        "aperture_index": 1,
+        "aperture_value": "F8",
+        "iso_index": 3,
+        "iso_value": 400,
         "zoom_range": [
-          1.05,
-          1.3
+          1.0,
+          1.2
         ],
-        "zoom_optimal": 1.15,
+        "zoom_optimal": 1.0,
         "composition": {
-          "theme_x_range": [
-            0.42,
-            0.58
-          ],
-          "theme_y_range": [
-            0.22,
-            0.42
-          ],
-          "theme_x_optimal": 0.5,
-          "theme_y_optimal": 0.32
+          "subject_center": [
+            900,
+            540
+          ]
         }
       },
       "requirements": {},
@@ -149,34 +125,28 @@
         "sharpness": 30,
         "completeness": 10
       },
-      "tips": "Establishing shot: 50mm near 1.15x, F11 and ISO 100 for sharp scene context without diffraction from F16."
+      "tips": "Overall shot: stay wide on the 50mm (1.0x) so the lamp is shown in relation to the desk and room. F8 is the lens's sharpest setting and gives enough depth of field at this distance; ISO 400 is the highest setting that stays clean, and helps the flash reach across the room."
     },
     "lamp_close": {
       "name": "Lamp (Close)",
-      "type": "closeup",
-      "description": "Close-up photograph of the study lamp",
+      "type": "midrange",
+      "description": "Mid-range photograph of the blood-spattered lamp shade",
       "optimal_settings": {
-        "lens": "105mm",
+        "lens": "50mm",
         "aperture_index": 1,
         "aperture_value": "F8",
         "iso_index": 1,
         "iso_value": 200,
         "zoom_range": [
-          3.05,
-          3.45
+          1.0,
+          1.2
         ],
-        "zoom_optimal": 3.25,
+        "zoom_optimal": 1.0,
         "composition": {
-          "theme_x_range": [
-            0.44,
-            0.58
-          ],
-          "theme_y_range": [
-            0.28,
-            0.46
-          ],
-          "theme_x_optimal": 0.51,
-          "theme_y_optimal": 0.37
+          "subject_center": [
+            1105,
+            470
+          ]
         }
       },
       "requirements": {},
@@ -186,34 +156,28 @@
         "sharpness": 30,
         "completeness": 10
       },
-      "tips": "Detail shot: 105mm, F8 for usable DOF, ISO 200. Fill the frame with the lamp without clipping key surfaces."
+      "tips": "Mid-range shot: keep the 50mm lens, which shows the lamp with natural proportions, and frame the spattered shade. You are closer now, so the flash is stronger and ISO 200 is enough; F8 keeps the whole shade sharp."
     },
     "blood_pool": {
       "name": "Blood Pool",
-      "type": "overview",
-      "description": "Blood pool on the study floor",
+      "type": "midrange",
+      "description": "Mid-range photograph of the blood pool on the study floor",
       "optimal_settings": {
         "lens": "50mm",
         "aperture_index": 2,
         "aperture_value": "F11",
-        "iso_index": 2,
-        "iso_value": 300,
+        "iso_index": 3,
+        "iso_value": 400,
         "zoom_range": [
-          1.4,
-          1.8
+          1.0,
+          1.2
         ],
-        "zoom_optimal": 1.6,
+        "zoom_optimal": 1.0,
         "composition": {
-          "theme_x_range": [
-            0.4,
-            0.6
-          ],
-          "theme_y_range": [
-            0.48,
-            0.7
-          ],
-          "theme_x_optimal": 0.5,
-          "theme_y_optimal": 0.59
+          "subject_center": [
+            880,
+            790
+          ]
         }
       },
       "requirements": {},
@@ -223,34 +187,28 @@
         "sharpness": 30,
         "completeness": 10
       },
-      "tips": "Prefer F11 and moderate ISO (~300) over high ISO 800. Light the scene and keep the pool fully framed and sharp."
+      "tips": "The pool is large and the floor runs away from the camera, so stay wide (50mm, 1.0x) to keep the whole pool in frame and use F11 for front-to-back sharpness. F11 lets in less light, so raise ISO to 400 - not 800, which adds noise."
     },
     "fingerprint": {
       "name": "Fingerprint",
       "type": "closeup",
-      "description": "Bloody fingerprint on the study lamp",
+      "description": "Examination-quality close-up of the bloody fingerprint on the lamp",
       "optimal_settings": {
         "lens": "105mm",
         "aperture_index": 2,
         "aperture_value": "F11",
-        "iso_index": 4,
-        "iso_value": 800,
+        "iso_index": 0,
+        "iso_value": 100,
         "zoom_range": [
-          3.45,
-          3.95
+          3.0,
+          3.4
         ],
-        "zoom_optimal": 3.7,
+        "zoom_optimal": 3.0,
         "composition": {
-          "theme_x_range": [
-            0.56,
-            0.76
-          ],
-          "theme_y_range": [
-            0.36,
-            0.54
-          ],
-          "theme_x_optimal": 0.66,
-          "theme_y_optimal": 0.45
+          "subject_center": [
+            1357,
+            540
+          ]
         }
       },
       "requirements": {},
@@ -261,7 +219,7 @@
         "completeness": 10
       },
       "critical": true,
-      "tips": "Macro 105mm, F11 for ridge depth of field, ISO 800 for the dark study. Fill the frame with the print; keep the camera steady and square to the surface."
+      "tips": "Examination-quality photograph: 105mm macro lens with the print filling the frame, leaving room for the scale. The camera is on a tripod with a light, so use ISO 100 for the cleanest ridge detail, and F11 because the print sits on a curved surface."
     }
   },
   "scoring_system": {

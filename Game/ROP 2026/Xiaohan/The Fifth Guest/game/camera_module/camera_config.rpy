@@ -15,6 +15,13 @@ init python:
                 "50mm": (1.0, 2.0),
                 "105mm": (3.0, 4.0),
             }
+            # One press of a zoom button.
+            self.zoom_step = 0.1
+
+            # Centre of the LCD window (screen fraction). Zoom pivots here.
+            self.lcd_center = (0.525, 0.615)
+            # Half the LCD size; evidence outside this is out of frame.
+            self.lcd_half_size = (0.208, 0.266)
 
             # Location registry: { location_id: {"name": display_name} }
             self.locations = {}
@@ -47,11 +54,15 @@ init python:
             self.active = False  # True when viewfinder is open
 
         def reset_viewfinder(self):
-            self.theme_x = 0.54
-            self.theme_y = 0.54
-            self.theme_zoom = 2.0
+            self.reset_framing()
             self.aperture = 1
             self.iso_index = 1
+
+        def reset_framing(self):
+            """Widest view for a new subject. ISO and aperture carry over."""
+            self.theme_x = 0.525
+            self.theme_y = 0.615
+            self.theme_zoom = 1.0
             self.focal_len = "50mm"
 
         def save_photo(self, location_id):
@@ -73,6 +84,28 @@ init python:
         store.active_tool = None
         store.default_mouse = "default"
 
+    def camera_photo_view(photo, width):
+        """The viewfinder as it was for a saved photo, cropped to the LCD."""
+        cc = store.camera_config
+        sw, sh = config.screen_width, config.screen_height
+        cx, cy = cc.lcd_center
+        hw, hh = cc.lcd_half_size
+        lcd = (int((cx - hw) * sw), int((cy - hh) * sh), int(2 * hw * sw), int(2 * hh * sh))
+
+        aperture = cc.aperture_group[photo["aperture_index"]].replace("F", "")
+        image = camera_get_location_image(photo["location"], aperture)
+        exposure = camera_exposure_matrix(photo["location"], photo["iso_index"], photo["aperture_index"])
+
+        scene = Fixed(
+            Transform(
+                image,
+                xpos=photo["theme_x"], ypos=photo["theme_y"], anchor=(0.5, 0.5),
+                zoom=photo["zoom_level"], matrixcolor=exposure,
+            ),
+            xysize=(sw, sh),
+        )
+        return Transform(scene, crop=lcd, zoom=float(width) / lcd[2])
+
     def camera_get_location_image(location_id, aperture_number):
         """Resolve aperture image, falling back to a registered base scene image."""
         primary = "camera/{}-{}.png".format(location_id, aperture_number)
@@ -89,6 +122,71 @@ init python:
         if renpy.loadable("gui/frame.png"):
             return "gui/frame.png"
         return primary
+
+    def camera_set_zoom(new_zoom):
+        """Zoom about the centre of the LCD, so the framed subject stays put."""
+        cs = store.camera_state
+        cc = store.camera_config
+        cx, cy = cc.lcd_center
+        old_zoom = cs.theme_zoom
+        new_zoom = round(float(new_zoom), 2)
+
+        if old_zoom > 0 and new_zoom != old_zoom:
+            ratio = new_zoom / old_zoom
+            cs.theme_x = cx - (cx - cs.theme_x) * ratio
+            cs.theme_y = cy - (cy - cs.theme_y) * ratio
+
+        cs.theme_zoom = new_zoom
+        renpy.restart_interaction()
+
+    def camera_zoom_step(direction):
+        """Zoom in (+1) or out (-1) by one step within the current lens range."""
+        cs = store.camera_state
+        cc = store.camera_config
+        low, high = cc.zoom_ranges[cs.focal_len]
+        target = round(cs.theme_zoom + direction * cc.zoom_step, 2)
+
+        if target > high + 0.001:
+            renpy.notify("Cannot zoom in further—please switch lenses first.")
+            return
+        if target < low - 0.001:
+            renpy.notify("Cannot zoom out further—please switch lenses first.")
+            return
+
+        camera_set_zoom(target)
+
+    def camera_set_lens(lens):
+        """Swap lens and bring the zoom into that lens's range."""
+        cs = store.camera_state
+        cc = store.camera_config
+        low, high = cc.zoom_ranges[lens]
+        cs.focal_len = lens
+        camera_set_zoom(max(low, min(cs.theme_zoom, high)))
+
+    def camera_exposure_stops(location_id, iso_index, aperture_index):
+        """Stops over (+) or under (-) the location's optimal ISO and aperture."""
+        import math
+        cc = store.camera_config
+        cfg = load_scoring_config() or {}
+        optimal = cfg.get("locations", {}).get(location_id, {}).get("optimal_settings")
+        if not optimal:
+            return 0.0
+
+        iso = float(cc.iso_group[iso_index])
+        ref_iso = float(cc.iso_group[optimal.get("iso_index", iso_index)])
+        ref_aperture = optimal.get("aperture_index", aperture_index)
+        return math.log(iso / ref_iso, 2) - (aperture_index - ref_aperture)
+
+    def camera_exposure_matrix(location_id, iso_index, aperture_index):
+        """Colour matrix that darkens or blows out the picture by exposure."""
+        stops = camera_exposure_stops(location_id, iso_index, aperture_index)
+        gain = max(0.1, min(2.0 ** (stops * 0.75), 4.0))
+        return Matrix([
+            gain, 0.0, 0.0, 0.0,
+            0.0, gain, 0.0, 0.0,
+            0.0, 0.0, gain, 0.0,
+            0.0, 0.0, 0.0, 1.0,
+        ])
 
     def camera_open_viewfinder():
         """Open the camera viewfinder overlay. Called from toolbox/hotspots."""
@@ -113,11 +211,7 @@ init python:
         renpy.restart_interaction()
 
     def camera_take_photo():
-        """Take photo, calculate score, show score overlay.
-
-        Evidence is NOT granted here — only after the player Continues from
-        the score screen (and fingerprint requires score >= 90).
-        """
+        """Save the shot and show its score. Evidence is granted on Continue."""
         cs = store.camera_state
         loc = store.current_photo_location
 
@@ -129,8 +223,7 @@ init python:
 
         score_data = calculate_photo_score(cs.photo_data[-1])
 
-        # Dev mode: every shot is a perfect shot. This also clears the >=90
-        # fingerprint gate below, so no separate bypass is needed.
+        # Dev mode: every shot scores 100.
         if store.dev_mode and score_data:
             for _cat in ("composition", "exposure", "sharpness", "completeness"):
                 if _cat in score_data and isinstance(score_data[_cat], dict):
@@ -139,13 +232,21 @@ init python:
             score_data["total"] = 100
             score_data["grade"] = "A+"
             score_data.pop("requires_retake", None)
+            score_data.pop("out_of_frame", None)
 
         store.last_photo_score = score_data
         store.pending_photo_location = loc
         store.pending_photo_accepted = False
 
+        # A photo that misses the evidence is never accepted.
+        if score_data and score_data.get("out_of_frame"):
+            score_data["acceptance_note"] = (
+                "The evidence is not in this photograph, so it cannot be used. "
+                "This shot stays in your album, but evidence will not be granted — please retake."
+            )
+            score_data["requires_retake"] = True
         # Fingerprint requires professional quality before evidence is accepted
-        if loc == "fingerprint":
+        elif loc == "fingerprint":
             total = score_data.get("total", 0) if score_data else 0
             if total >= 90:
                 store.pending_photo_accepted = True
@@ -194,9 +295,8 @@ init python:
         """Close score overlay after accepting (or declining fingerprint quality)."""
         score = store.last_photo_score or {}
         if score.get("requires_retake"):
-            # Fingerprint below threshold: do not grant evidence; stay closable
-            # but nudge the player.
-            renpy.notify("Retake recommended — fingerprint photo was not added to evidence.")
+            # Fingerprint below the threshold: no evidence.
+            renpy.notify("Retake recommended — this photo was not added to evidence.")
             store.pending_photo_location = ""
             store.pending_photo_accepted = False
         else:
@@ -315,29 +415,42 @@ init python:
 
         # 5) Framing
         comp = optimal.get("composition", {})
-        x_range = comp.get("theme_x_range")
-        y_range = comp.get("theme_y_range")
-        x_opt = comp.get("theme_x_optimal")
-        y_opt = comp.get("theme_y_optimal")
-        if x_range and y_range:
-            x_ok = x_range[0] <= cs.theme_x <= x_range[1]
-            y_ok = y_range[0] <= cs.theme_y <= y_range[1]
-            if not x_ok or not y_ok:
-                dirs = []
-                if x_opt is not None:
-                    if cs.theme_x > x_opt + 0.03:
-                        dirs.append("left")
-                    elif cs.theme_x < x_opt - 0.03:
-                        dirs.append("right")
-                if y_opt is not None:
-                    if cs.theme_y > y_opt + 0.03:
-                        dirs.append("up")
-                    elif cs.theme_y < y_opt - 0.03:
-                        dirs.append("down")
-                if dirs:
-                    hints.append("Move the frame {} to center the evidence.".format(" and ".join(dirs)))
-                else:
-                    hints.append("Re-center the subject in the frame.")
+        offset = camera_framing_offset(cs.theme_x, cs.theme_y, cs.theme_zoom, comp)
+        if offset is not None:
+            # Use where the evidence sits in the LCD.
+            tol = cfg.get("tolerance_ranges", {}).get("composition", {})
+            x_diff, y_diff = offset
+            needs_move = (
+                abs(x_diff) > tol.get("theme_x_tolerance", 0.12) * 0.5
+                or abs(y_diff) > tol.get("theme_y_tolerance", 0.12) * 0.5
+            )
+        else:
+            x_range = comp.get("theme_x_range")
+            y_range = comp.get("theme_y_range")
+            x_opt = comp.get("theme_x_optimal")
+            y_opt = comp.get("theme_y_optimal")
+            x_diff = (cs.theme_x - x_opt) if x_opt is not None else 0.0
+            y_diff = (cs.theme_y - y_opt) if y_opt is not None else 0.0
+            needs_move = bool(x_range and y_range) and not (
+                x_range[0] <= cs.theme_x <= x_range[1]
+                and y_range[0] <= cs.theme_y <= y_range[1]
+            )
+
+        if needs_move:
+            # Arrow names follow the d-pad, which pans the camera.
+            dirs = []
+            if x_diff > 0.03:
+                dirs.append("right")
+            elif x_diff < -0.03:
+                dirs.append("left")
+            if y_diff > 0.03:
+                dirs.append("down")
+            elif y_diff < -0.03:
+                dirs.append("up")
+            if dirs:
+                hints.append("Press the {} arrow to center the evidence.".format(" and ".join(dirs)))
+            else:
+                hints.append("Re-center the subject in the frame.")
 
         if not hints:
             tip = loc_cfg.get("tips", "")

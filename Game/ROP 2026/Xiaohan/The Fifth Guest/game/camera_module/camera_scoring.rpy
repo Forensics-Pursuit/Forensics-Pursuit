@@ -78,6 +78,48 @@ init python:
                 scoring_config = {}
         return scoring_config
 
+    def camera_framing_offset(theme_x, theme_y, zoom, comp_config):
+        """(x, y) offset of the evidence from the LCD centre, or None without subject_center."""
+        subject = comp_config.get("subject_center")
+        if not subject:
+            return None
+
+        cc = store.camera_config
+        cx, cy = cc.lcd_center
+        screen_w = float(config.screen_width)
+        screen_h = float(config.screen_height)
+        image_w, image_h = comp_config.get("image_size", (screen_w, screen_h))
+
+        # The scene is drawn centred on (theme_x, theme_y), scaled by zoom.
+        on_screen_x = theme_x + (subject[0] - image_w / 2.0) * zoom / screen_w
+        on_screen_y = theme_y + (subject[1] - image_h / 2.0) * zoom / screen_h
+        return (on_screen_x - cx, on_screen_y - cy)
+
+    def camera_out_of_frame_arrows(offset):
+        """Arrows that bring out-of-frame evidence back, or None if it is in frame."""
+        if offset is None:
+            return None
+
+        half_w, half_h = store.camera_config.lcd_half_size
+        x_diff, y_diff = offset
+        arrows = []
+        if x_diff > half_w:
+            arrows.append("right")
+        elif x_diff < -half_w:
+            arrows.append("left")
+        if y_diff > half_h:
+            arrows.append("down")
+        elif y_diff < -half_h:
+            arrows.append("up")
+        return arrows or None
+
+    def camera_photo_out_of_frame(photo, location_config):
+        comp_config = location_config["optimal_settings"]["composition"]
+        offset = camera_framing_offset(
+            photo["theme_x"], photo["theme_y"], photo["zoom_level"], comp_config
+        )
+        return camera_out_of_frame_arrows(offset) is not None
+
     def calculate_composition_score(photo, location_config):
         """Calculate composition score based on subject positioning and zoom."""
         cc = store.camera_config
@@ -91,10 +133,22 @@ init python:
         score = 0
         feedback_parts = []
 
-        x_diff = photo["theme_x"] - comp_config["theme_x_optimal"]
-        x_in_range = comp_config["theme_x_range"][0] <= photo["theme_x"] <= comp_config["theme_x_range"][1]
-        y_diff = photo["theme_y"] - comp_config["theme_y_optimal"]
-        y_in_range = comp_config["theme_y_range"][0] <= photo["theme_y"] <= comp_config["theme_y_range"][1]
+        offset = camera_framing_offset(
+            photo["theme_x"], photo["theme_y"], photo["zoom_level"], comp_config
+        )
+        if offset is not None:
+            x_diff, y_diff = offset
+            x_in_range = abs(x_diff) <= tolerance["theme_x_tolerance"]
+            y_in_range = abs(y_diff) <= tolerance["theme_y_tolerance"]
+        else:
+            x_diff = photo["theme_x"] - comp_config["theme_x_optimal"]
+            x_in_range = comp_config["theme_x_range"][0] <= photo["theme_x"] <= comp_config["theme_x_range"][1]
+            y_diff = photo["theme_y"] - comp_config["theme_y_optimal"]
+            y_in_range = comp_config["theme_y_range"][0] <= photo["theme_y"] <= comp_config["theme_y_range"][1]
+
+        missing_arrows = camera_out_of_frame_arrows(offset)
+        if missing_arrows:
+            return 0, "The evidence is not in the frame. Press the {} arrow until it comes into view, then center it.".format(" and ".join(missing_arrows))
 
         positioning_score = max_score * 0.5
         if abs(x_diff) <= tolerance["theme_x_tolerance"] * 0.5 and abs(y_diff) <= tolerance["theme_y_tolerance"] * 0.5:
@@ -102,31 +156,35 @@ init python:
             feedback_parts.append("Subject is perfectly centered - excellent framing for forensic documentation.")
         elif x_in_range and y_in_range:
             score += positioning_score * 0.7
+            # Arrow names follow the d-pad, which pans the camera.
             direction_hints = []
             if x_diff > 0.05:
-                direction_hints.append("left")
-            elif x_diff < -0.05:
                 direction_hints.append("right")
+            elif x_diff < -0.05:
+                direction_hints.append("left")
             if y_diff > 0.05:
-                direction_hints.append("up")
-            elif y_diff < -0.05:
                 direction_hints.append("down")
+            elif y_diff < -0.05:
+                direction_hints.append("up")
             if direction_hints:
-                feedback_parts.append("Subject positioning is acceptable, but could be improved. Try moving the frame {} to center the evidence better.".format(" and ".join(direction_hints)))
+                feedback_parts.append("Subject positioning is acceptable, but could be improved. Press the {} arrow to center the evidence better.".format(" and ".join(direction_hints)))
             else:
                 feedback_parts.append("Good positioning - subject is well-framed.")
         else:
             score += positioning_score * 0.4
             direction_hints = []
             if x_diff > 0.1:
-                direction_hints.append("significantly left")
+                direction_hints.append("right")
             elif x_diff < -0.1:
-                direction_hints.append("significantly right")
+                direction_hints.append("left")
             if y_diff > 0.1:
-                direction_hints.append("upward")
+                direction_hints.append("down")
             elif y_diff < -0.1:
-                direction_hints.append("downward")
-            feedback_parts.append("Subject is off-center. Move your frame {} to properly center the evidence in the shot.".format(" and ".join(direction_hints) if direction_hints else "to center"))
+                direction_hints.append("up")
+            if direction_hints:
+                feedback_parts.append("Subject is off-center. Press the {} arrow until the evidence is in the middle of the frame.".format(" and ".join(direction_hints)))
+            else:
+                feedback_parts.append("Subject is off-center. Pan until the evidence is in the middle of the frame.")
 
         zoom_score = max_score * 0.5
         zoom_optimal = optimal["zoom_optimal"]
@@ -297,7 +355,16 @@ init python:
         total_score = comp_score + exp_score + sharp_score + complete_score
         total_score = min(100, max(0, total_score))
 
+        # A photo that misses the evidence is capped at 40.
+        out_of_frame = camera_photo_out_of_frame(photo, location_config)
+        if out_of_frame:
+            total_score = min(total_score, 40)
+            complete_score = 0
+            complete_feedback = "The evidence itself is missing from the photograph."
+
         grade, overall_feedback = get_overall_feedback(total_score)
+        if out_of_frame:
+            overall_feedback = "The evidence is not in this photograph. A crime-scene photo must show the item it documents, so this one cannot be used - retake it with the evidence in the frame."
 
         return {
             "total": round(total_score, 1),
@@ -324,5 +391,6 @@ init python:
                 "feedback": complete_feedback
             },
             "location_name": location_config["name"],
-            "tips": location_config.get("tips", "")
+            "tips": location_config.get("tips", ""),
+            "out_of_frame": out_of_frame
         }

@@ -1,5 +1,5 @@
 ## Camera Module - Score Display Screen
-## Modal overlay — no label jumps, no scene changes
+## Modal overlay - no label jumps, no scene changes
 
 screen photo_score_display(score_data):
     tag camera_overlay
@@ -25,27 +25,24 @@ screen photo_score_display(score_data):
 
     # Action buttons on right side
     vbox:
-        xalign 0.95
+        xalign 0.97
         yalign 0.5
+        xsize 250
         spacing 25
 
-        # Retake button
-        vbox:
-            spacing 5
-            imagebutton:
-                idle Transform("back_button.png", zoom=0.4)
-                hover Transform("back_button_hover.png", zoom=0.4)
-                action Function(camera_retake)
-            text "Retake" size 20 color "#FFFFFF" xalign 0.5 font _font
+        textbutton "Retake":
+            style "lab_close_button"
+            text_style "lab_close_button_text"
+            xfill True
+            action Function(camera_retake)
 
-        # Continue button
-        vbox:
-            spacing 5
-            imagebutton:
-                idle Transform("back_button.png", zoom=0.4)
-                hover Transform("back_button_hover.png", zoom=0.4)
-                action Function(camera_close_score)
-            text ("Keep Album Only" if _requires_retake else "Continue") size 18 color "#FFFFFF" xalign 0.5 font _font
+        textbutton ("Keep Album Only" if _requires_retake else "Continue"):
+            style "lab_close_button"
+            text_style "lab_close_button_text"
+            background "#2ecc71"
+            hover_background "#58d68d"
+            xfill True
+            action Function(camera_close_score)
 
     # Main score card
     frame:

@@ -1,4 +1,4 @@
-## The Fifth Guest — camera module bridge
+## The Fifth Guest - camera module bridge
 ## Registers locations, maps photos to evidence Items, opens viewfinder from hotspots.
 ## Does NOT use SpriteManager inventory instructions from upstream.
 
@@ -147,8 +147,7 @@ init -4 python:
             renpy.restart_interaction()
             return
 
-        # Dev mode: grant the evidence without opening the viewfinder. Placed
-        # after the attachment and already-collected checks so those still hold.
+        # Dev mode: grant the evidence without opening the viewfinder.
         if store.dev_mode:
             cc = store.camera_config
             if cc is not None and cc.on_photo_taken is not None:
@@ -159,5 +158,7 @@ init -4 python:
             return
 
         store.current_photo_location = location_id
+        # Each new subject starts from the widest view.
+        store.camera_state.reset_framing()
         # Unequip happens inside camera_open_viewfinder as well
         camera_open_viewfinder()
