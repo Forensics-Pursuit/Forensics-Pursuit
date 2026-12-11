@@ -1,7 +1,7 @@
 default responses = []
 
 
-screen reminder:
+screen reminder():
     hbox:
         xpos 0.8 ypos 0.615
         imagebutton:
@@ -102,8 +102,7 @@ screen nameyourself():
 
 
 screen specialty_exploration_screen(specialty):
-    # Read the already-loaded specialty data instead of re-parsing the JSON,
-    # so the case-name placeholders are resolved here too.
+    # Uses the loaded specialty data (case names already filled in).
     python:
         shown_specialty = get_specialty(specialty)
         shown_evidence = shown_specialty.evidence if shown_specialty else None
@@ -125,13 +124,11 @@ screen specialty_exploration_screen(specialty):
         text "The Death of [victim_name]\nSpecialty: [specialty]":
             size 30
             bold True
-            # Dark ink on the pale corridor background; the light outline keeps
-            # it legible over the darker centre of the photo.
+            # Dark text with a light outline for the corridor background.
             color "#10242f"
             outlines [ (2, "#ffffffb0", 0, 0) ]
 
-        # A specialty can carry several exhibits, so the list scrolls rather
-        # than running off the bottom of the screen.
+        # Scrolls when a specialty has many exhibits.
         viewport:
             xsize 1240
             ysize 470
@@ -180,7 +177,7 @@ screen specialty_exploration_screen(specialty):
             text "Choose this Specialty" style "selection_button_text"
 
 
-screen evaluation_screen:
+screen evaluation_screen():
     modal True  
     frame:
         xalign 0.5
@@ -222,7 +219,7 @@ screen evaluation_screen:
             action Jump("court_ending_0")
 
 
-screen credits_lol:
+screen credits_lol():
     add "thanks-for-playing":
         xalign 0.5
         yalign 0.5
@@ -277,8 +274,7 @@ transform slide_in:
 
 
 screen courtroom_api_key_missing():
-    # The courtroom's examination is generated live by the Gemini API, so without a
-    # key every one of Lex's lines would come back as an error string.
+    # Shown when there is no Gemini key.
     tag menu
     modal True
 
@@ -318,17 +314,7 @@ screen courtroom_api_key_missing():
                     color "#dceaf2"
                     line_spacing 10
 
-                # itch.io embeds every HTML5 game in an iframe on html.itch.zone
-                # that does not grant clipboard-read permission -- confirmed via
-                # a real click here returning the browser's own rejection, with
-                # no permission prompt ever shown (a Permissions Policy block,
-                # not a user decision). Ctrl+V, right-click paste (Ren'Py's own
-                # right-click opens its save menu instead), and a direct
-                # Clipboard API call have all been tried and none can reach the
-                # clipboard from inside that iframe. Typing is the only path
-                # that works in this deployment; copypaste stays on below since
-                # it is harmless and helps if this build is ever played outside
-                # an iframe (desktop, or self-hosted web).
+                # itch.io's iframe blocks clipboard access, so the key has to be typed.
                 text "itch.io does not allow this page to read your clipboard, so paste will not work here -- please type the key (about 40 characters).":
                     size 18
                     color "#e0a45c"
@@ -352,6 +338,8 @@ screen courtroom_api_key_missing():
 
                     textbutton "Continue":
                         text_size 30
+                        text_color "#ffffff"
+                        text_hover_color "#ffffff"
                         background "#2ecc71"
                         hover_background "#27ae60"
                         padding (40, 14)
@@ -359,10 +347,8 @@ screen courtroom_api_key_missing():
                         action Return()
 
                     textbutton "Back":
-                        text_size 30
-                        background "#245273"
-                        hover_background "#2f6c98"
-                        padding (40, 14)
+                        style "lab_close_button"
+                        text_style "lab_close_button_text"
                         action Return()
             else:
                 text "The courtroom needs an API key":
@@ -386,18 +372,71 @@ screen courtroom_api_key_missing():
                     line_spacing 10
 
                 textbutton "Back":
+                    style "lab_close_button"
+                    text_style "lab_close_button_text"
                     xalign 0.5
-                    text_size 30
-                    background "#245273"
-                    hover_background "#2f6c98"
-                    padding (40, 14)
                     action Return()
 
 
+screen courtroom_api_error(reason=""):
+    # Shown by generate_response when Gemini can't give Lex a reply.
+    modal True
+    zorder 600
+
+    add Solid("#081018e0")
+
+    frame:
+        xalign 0.5
+        yalign 0.5
+        xsize 1100
+        background Solid("#172c3ee8")
+        padding (60, 50)
+
+        vbox:
+            spacing 26
+
+            text "Lex Machina can't reply right now":
+                size 48
+                color "#ffffff"
+                bold True
+
+            text "The courtroom couldn't get a response because [reason!q].":
+                size 27
+                color "#dceaf2"
+                line_spacing 8
+
+            if renpy.variant("web"):
+                text "If your key was rejected, return to the main menu and enter it again. A used-up free quota resets once a day.":
+                    size 24
+                    color "#8fd3ff"
+                    line_spacing 6
+            else:
+                text "Check {b}GEMINI_API_KEY{/b} in {b}game/.env{/b} and your internet connection. A used-up free quota resets once a day.":
+                    size 24
+                    color "#8fd3ff"
+                    line_spacing 6
+
+            hbox:
+                xalign 0.5
+                spacing 24
+
+                textbutton "Try again":
+                    text_size 30
+                    text_color "#ffffff"
+                    text_hover_color "#ffffff"
+                    background "#2ecc71"
+                    hover_background "#27ae60"
+                    padding (40, 14)
+                    action Return("retry")
+
+                textbutton "Back to main menu":
+                    style "lab_close_button"
+                    text_style "lab_close_button_text"
+                    action Return("menu")
+
+
 screen courtroom_loading_overlay():
-    # Matches the composition of entering_lab_screen.jpg (title high, caption
-    # low) but built in-engine, since there is no courtroom equivalent of that
-    # artwork. Not modal -- renpy.pause below must be able to time out.
+    # Built to match entering_lab_screen.jpg. Not modal, so the pause can time out.
     zorder 200
 
     add Solid("#04101ad0")

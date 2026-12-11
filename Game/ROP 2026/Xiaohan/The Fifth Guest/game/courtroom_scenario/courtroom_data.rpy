@@ -1,22 +1,14 @@
 init -9 python:
     import json
 
-    # ---- Case names -------------------------------------------------------
-    # Single source of truth. courtroom.json and the courtroom dialogue use
-    # {victim} / {suspect} placeholders that are filled in from these, and
-    # lab_scenario/script.rpy's victim_name / suspect_name point here too.
+    # ---- Case names ----
+    # Fill the {victim} / {suspect} placeholders; the lab's names point here too.
     CASE_VICTIM = "Nadia Vale"
     CASE_SUSPECT = "Rowan Mallory"
     CASE_DATE = "June 4, 2026"
 
-    # ---- Gemini access -----------------------------------------------------
-    # Both platforms call Gemini directly (see courtroom_ai.rpy) -- desktop
-    # uses game/.env, web asks each player for their own free key, so there is
-    # no shared server-side quota to run out.
-    #
-    # gemini-2.5-flash was retired for new API keys (Google now 404s it,
-    # pointing callers at gemini-3.6-flash). Confirmed against this project's
-    # own key with the full courtroom system prompt before switching.
+    # ---- Gemini ----
+    # gemini-2.5-flash no longer works with new keys.
     GEMINI_MODEL = "gemini-3.6-flash"
 
     def case_text(text):

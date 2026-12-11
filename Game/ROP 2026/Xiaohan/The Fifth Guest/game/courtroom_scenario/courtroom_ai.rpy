@@ -21,9 +21,7 @@
     persistent.tutorial_skipped = False  
     persistent.switch_cases = False
 
-    # Each web player brings their own free Gemini key rather than sharing one
-    # server-side quota. Kept in `persistent`, so it survives in that browser
-    # (or on that desktop install) across sessions once entered.
+    # Web players enter their own key; it is kept in persistent.
     if persistent.web_gemini_api_key is None:
         persistent.web_gemini_api_key = ""
 
@@ -57,15 +55,7 @@
 
 
     def dev_auto_answer(specialty_name):
-        """Dev-only canned answer for the examination loop.
-
-        Restates every truth-base phrase not yet mentioned, VERBATIM -- the
-        loop's own tracking check is a literal substring match
-        (`truth.lower() in user_prompt.lower()`), so the full original text,
-        parentheticals included, has to appear exactly for it to register.
-        Cleaning the phrasing up would break the match and the loop would
-        never see the truth bases as covered.
-        """
+        """Dev-only answer: repeats each unmentioned truth base verbatim (matched as a substring)."""
         sp = get_specialty(specialty_name)
         if sp is None:
             return "I have covered the relevant findings for this case."
@@ -116,21 +106,7 @@
 
 
     def web_paste_from_clipboard():
-        """Web-only: read the OS clipboard via the browser's Clipboard API.
-
-        pygame.scrap -- what Ren'Py's own `copypaste` input flag relies on --
-        is documented as supporting Windows, X11, and macOS only. It was never
-        ported to the web platform, which is why Ctrl+V does nothing in the
-        key-entry field even with copypaste enabled. This bypasses it with a
-        direct JS bridge, modelled on the exact kickoff-then-poll pattern
-        renpy.fetch itself uses on web (see fetch_emscripten in the Ren'Py SDK).
-
-        UNTESTED IN AN ACTUAL BROWSER: the `emscripten` module this needs does
-        not exist outside a browser-hosted Ren'Py runtime, so nothing here
-        could be run or checked from the desktop build. If it fails silently
-        or misbehaves, right-click > Paste on the field, or typing the key by
-        hand, both still work as fallbacks.
-        """
+        """Web only: read the clipboard through the browser (Ren'Py copypaste doesn't work on web)."""
         if not renpy.emscripten:
             return
 
@@ -186,15 +162,7 @@
 
 
     def _courtroom_http_post(url, headers, payload, timeout=60):
-        """POST JSON. Both platforms call Gemini directly (no relay server).
-
-        Web note: renpy.fetch raises FetchError on any non-2xx response instead
-        of returning the body the way `requests` does on desktop -- Ren'Py's
-        web fetch bridge does not expose a failed response's content. FetchError
-        does carry a best-effort `status_code` (regex-extracted from its own
-        message), which the caller uses to tell quota/auth failures apart from
-        generic ones even without the full Google error JSON.
-        """
+        """POST JSON to Gemini. On web, renpy.fetch raises on errors (with a status_code)."""
         if _COURTROOM_WEB:
             text = renpy.fetch(url, method="POST", json=payload, timeout=timeout, result="text")
             return 200, text  # fetch() already raised on failure; reaching here means success.
@@ -205,8 +173,7 @@
 
 
     def _courtroom_api_request(payload, timeout=60):
-        """Build the Gemini request. Same model on both platforms; auth differs
-        only in how the key is attached (query string on web, header on desktop)."""
+        """Build the Gemini request: key in the query string on web, a header on desktop."""
         model = getattr(store, "GEMINI_MODEL", "gemini-3.6-flash")
         base_url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent"
 
@@ -214,10 +181,7 @@
             key = (persistent.web_gemini_api_key or "").strip()
             if not key:
                 return None, None, None
-            # Query-string auth, not the x-goog-api-key header: Google documents
-            # ?key=... as an equivalent first-class alternative, and it sidesteps
-            # any doubt about renpy.fetch's header support in real browser builds
-            # (untested here -- no browser environment available to confirm).
+            # ?key= is documented by Google and avoids relying on fetch headers.
             url = base_url + "?key=" + quote(key, safe="")
             return url, {}, payload
 
@@ -228,7 +192,21 @@
         return base_url, headers, payload
 
 
+    # Why the last request to Gemini failed, or None after a good reply.
+    court_api_failure = None
+
     def generate_response(prompt, include_evidence_context=True):
+        """Ask Lex for a reply. On failure, show the Try again / main menu pop-up."""
+        while True:
+            store.court_api_failure = None
+            reply = _generate_response_once(prompt, include_evidence_context)
+            if not store.court_api_failure:
+                return reply
+            choice = renpy.call_screen("courtroom_api_error", reason=store.court_api_failure)
+            if choice != "retry":
+                renpy.full_restart()
+
+    def _generate_response_once(prompt, include_evidence_context=True):
         global player_prefix, player_fname, player_lname, \
         selected_specialty, context_history, unintelligible_count, \
         unplayed_difficulty, LEX_DIFFICULTY, difficulty_instructions, TEXT_LIMIT
@@ -274,12 +252,15 @@
 
             url, headers, data = _courtroom_api_request(data)
             if not url:
+                store.court_api_failure = (
+                    "no API key has been entered for this browser" if _COURTROOM_WEB
+                    else "no API key is set in game/.env"
+                )
                 if _COURTROOM_WEB:
                     return sanitize_for_renpy("(Off the record: no API key has been entered for this browser.)")
                 return sanitize_for_renpy("(Off the record: no API key is configured.)")
 
-            # Transient failures are common on the free tier, so retry briefly
-            # rather than turning a passing hiccup into Lex's dialogue.
+            # Retry transient failures briefly.
             last_reason = "the connection could not be completed"
 
             for attempt in range(3):
@@ -340,14 +321,15 @@
                     last_reason = f"the service replied with status {status_code}"
                 break
 
-            # Raw API text must never reach the say screen: braces in a JSON
-            # error body are parsed as Ren'Py text tags and crash rendering.
+            store.court_api_failure = last_reason
+            # Never show raw API text: braces would be read as text tags.
             return sanitize_for_renpy(
                 f"(Off the record: {last_reason}. Repeat your last answer to try again.)"
             )
 
         except Exception as e:
             print(f"General error in generate_response: {e}")
+            store.court_api_failure = "something went wrong while contacting the service"
             return sanitize_for_renpy(
                 f"(Off the record: {e}. Repeat your last answer to try again.)"
             )

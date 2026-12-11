@@ -194,8 +194,7 @@ label court_lex_intro2:
 
 
 label court_generate_voir_dire_question:
-    # Dev mode: straight into the examination, qualified. Saves 5 questions and
-    # roughly 10 Gemini calls per test run.
+    # Dev mode: skip voir dire.
     if dev_mode:
         $ qualification_score = 5
         jump court_generate_first_question
