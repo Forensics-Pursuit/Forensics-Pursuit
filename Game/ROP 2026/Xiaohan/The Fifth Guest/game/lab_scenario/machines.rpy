@@ -73,7 +73,7 @@ label spinner_run:
         call machine_wait("Mini centrifuge spinning...", "backgrounds/use_spinner.png") from _call_machine_wait_3
     if _r == "ok":
         jump return_bio_station
-    # Still need the other tube — stay on the zoomed mini centrifuge.
+    # Still need the other tube - stay on the zoomed mini centrifuge.
     jump use_spinner
 
 
@@ -85,7 +85,7 @@ label use_vortex:
 
 
 label vortex_set_time:
-    # Keep the zoomed vortex view — Jump from the screen would otherwise reveal Station 1.
+    # Keep the zoomed vortex view - Jump from the screen would otherwise reveal Station 1.
     scene expression "backgrounds/use_vortex.png"
     show screen open_inv
     $ custom_notify("Click the machine to set the time. Equip a tube from Evidence separately to run it.", True)
@@ -125,7 +125,7 @@ label vortex_set_time:
 
 
 label vortex_apply:
-    # Time is already set — now check the tube before running the pulse.
+    # Time is already set - now check the tube before running the pulse.
     scene expression "backgrounds/use_vortex.png"
     show screen open_inv
     if extraction_machine_equipped is None:
@@ -139,7 +139,7 @@ label vortex_apply:
         call machine_wait("Pulse-vortexing...", "backgrounds/vortex_swab.png") from _call_machine_wait_4
     if _r == "ok":
         jump return_bio_station
-    # One tube done — stay zoomed so the player can equip the next tube.
+    # One tube done - stay zoomed so the player can equip the next tube.
     jump use_vortex
 
 
@@ -165,7 +165,7 @@ label use_prep:
 
 
 label ate_pour_start:
-    # Pipette mini-game for eluting with Buffer ATE — the protocol allows a 20-100 µL range.
+    # Pipette mini-game for eluting with Buffer ATE - the protocol allows a 20-100 µL range.
     $ open_machine()
     if prep_equipped_item is None:
         jump return_bio_station

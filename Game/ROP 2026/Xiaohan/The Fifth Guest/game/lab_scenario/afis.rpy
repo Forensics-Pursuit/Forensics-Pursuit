@@ -114,8 +114,11 @@ screen lab_afis():
         action Jump("lab_compare")
     text "Compare" xpos 0.7 ypos 0.785 size 50
 
-    textbutton "Back":
-        xpos 30 ypos 30
+    imagebutton:
+        xpos 20
+        ypos 900
+        idle "ui/left_arrow.png"
+        hover "ui/left_arrow_hover.png"
         action Jump("impression_station")
 
 
@@ -278,7 +281,7 @@ label lab_show_results:
         $ prints[imported_print].process_print()
         "This print has the highest consistency."
         show nina talk at right
-        s "According to the database, it belongs to Emily Exgirlfriend."
+        s "According to the database, it belongs to [suspect_name]."
         s "I'll pass that information to the officers."
         hide nina
         $ fingerprint_tasks["fingerprint_1_analyzed"] = True

@@ -30,7 +30,7 @@ default centrifuge_sample_slot = 0
 default centrifuge_balance_slot = 0
 default centrifuge_sample_item = None
 default centrifuge_holding = ""
-# Mini centrifuge (spinner) balance — 6-slot rotor, opposite = +3.
+# Mini centrifuge (spinner) balance - 6-slot rotor, opposite = +3.
 default spinner_sample_slot = 0
 default spinner_balance_slot = 0
 default spinner_sample_item = None
@@ -115,7 +115,7 @@ init -3 python:
 
     def centrifuge_reset_rotor(return_sample=False):
         # Tubes stay visible in Evidence the whole time they're equipped, so
-        # there's nothing to add back — just clear the rotor slot state.
+        # there's nothing to add back - just clear the rotor slot state.
         if return_sample and store.centrifuge_sample_item is not None:
             custom_notify("Unheld: {}".format(store.centrifuge_sample_item.name), True)
         store.centrifuge_sample_slot = 0
@@ -217,7 +217,7 @@ init -3 python:
 
     def spinner_reset_rotor(return_sample=False):
         # Tubes stay visible in Evidence the whole time they're equipped, so
-        # there's nothing to add back — just clear the rotor slot state.
+        # there's nothing to add back - just clear the rotor slot state.
         if return_sample and store.spinner_sample_item is not None:
             custom_notify("Unheld: {}".format(store.spinner_sample_item.name), True)
         store.spinner_sample_slot = 0
@@ -317,7 +317,7 @@ init -3 python:
         """Keep one processed tube for analysis; Nina removes the other from inventory."""
         store.extraction_active_tube = keep_name
         store.extraction_tube_chosen = True
-        # Prep stays 2/2 complete — removing a tube from inventory does not undo prep progress.
+        # Prep stays 2/2 complete - removing a tube from inventory does not undo prep progress.
         store.prep_sample_done = True
 
         for item in list(store.evidence._inventory):
@@ -737,7 +737,7 @@ init -3 python:
         return True
 
     def prep_return_unequipped():
-        """Unhold the equipped (not yet processed) tube — it never left Evidence."""
+        """Unhold the equipped (not yet processed) tube - it never left Evidence."""
         item = store.prep_equipped_item
         if item is None:
             return
@@ -786,7 +786,7 @@ init -3 python:
 
     def extraction_reset_step_tubes():
         store.extraction_step_tubes_done = []
-        # Tubes stay visible in Evidence the whole time they're equipped —
+        # Tubes stay visible in Evidence the whole time they're equipped  - 
         # just clear the machine-equip reference when the step advances.
         store.extraction_machine_equipped = None
         store.extraction_machine_equipped_name = ""
@@ -1069,7 +1069,7 @@ init -3 python:
                 store.extraction_machine_equipped_name = store.spinner_sample_item.name
                 store.spinner_sample_item = None
 
-        # Setting temperature only — tubes are off the machine.
+        # Setting temperature only - tubes are off the machine.
         if key == "set_70":
             complete_extraction_step()
             return "ok"
@@ -1088,18 +1088,18 @@ init -3 python:
 
         tube_name = store.extraction_machine_equipped_name or equipped.name
         if tube_name in store.extraction_step_tubes_done:
-            # Nothing actually ran — don't let callers play a wait/run animation for this.
+            # Nothing actually ran - don't let callers play a wait/run animation for this.
             custom_notify("That tube already finished this step.", True)
             return "already_done"
 
-        # Special handling for vortex AL step — buffers added as part of the mix.
+        # Special handling for vortex AL step - buffers added as part of the mix.
         if key == "vortex_al":
             store.extraction_al_added = True
 
         if key in ("add_ethanol_150", "add_ethanol_700"):
             store.ethanol_added = True
 
-        # Mark this tube done — it stays visible in Evidence the whole time.
+        # Mark this tube done - it stays visible in Evidence the whole time.
         store.extraction_step_tubes_done.append(tube_name)
         # Balanced centrifuge runs process sample + negative control together.
         if tool in ("centrifuge", "spinner") and NEG_CONTROL_NAME not in store.extraction_step_tubes_done:

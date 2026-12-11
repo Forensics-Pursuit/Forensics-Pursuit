@@ -42,8 +42,7 @@ screen notebook_screen():
                         spacing 10
                         text "[index]. [task]":
                             style "lab_todo_text"
-                        # Testing shortcut: completes the whole extraction at
-                        # once, so it is developer-only (Ctrl+Shift+D).
+                        # Dev only: finish the whole extraction.
                         if dev_mode:
                             textbutton "Skip":
                                 text_style "lab_page_button"
@@ -154,7 +153,7 @@ screen notebook_instructions_screen():
 
 screen bio_station():
     zorder 0
-    # Station 1 — extraction / wet-lab bench
+    # Station 1 - extraction / wet-lab bench
     imagemap:
         idle "backgrounds/station1.png"
         hover "backgrounds/station1.png"
@@ -200,7 +199,7 @@ screen bio_station():
 
 screen bio_station_2():
     zorder 0
-    # Station 2 — analysis bench
+    # Station 2 - analysis bench
     imagemap:
         idle "backgrounds/station2.png"
         hover "backgrounds/station2.png"
@@ -257,7 +256,7 @@ screen bio_station_2():
 
 
 screen empty_tube_visual(x, y, w, h):
-    # A plain, swab-free tube — used for the negative control so it never
+    # A plain, swab-free tube - used for the negative control so it never
     # shows the blood-swab art that "objects/cut_swab.png" bakes in.
     fixed:
         xpos x
@@ -288,7 +287,7 @@ screen swab_screen():
     add ("backgrounds/prep1.png" if prep_view == 1 else "backgrounds/prep2.png")
 
     if prep_view == 1:
-        # Scissors — cut swab into tube
+        # Scissors - cut swab into tube
         button:
             xpos 48
             ypos 229
@@ -432,7 +431,7 @@ screen swab_screen():
             color "#ffffff"
             outlines [ (2, "#000000", 0, 0) ]
 
-    # Page arrows — flip between the cutting bench (prep1) and wash-buffer bench (prep2).
+    # Page arrows - flip between the cutting bench (prep1) and wash-buffer bench (prep2).
     imagebutton:
         xpos 40
         ypos 900
@@ -505,7 +504,7 @@ screen swab_screen():
             color "#ffffff88"
             outlines [ (1, "#000000", 0, 0) ]
 
-    # Compact dropdown instructions (top-left) — the tube now lives on the right side.
+    # Compact dropdown instructions (top-left) - the tube now lives on the right side.
     frame:
         xpos 24
         ypos 24
@@ -1843,7 +1842,7 @@ screen incubator():
     zorder 110
     modal True
     on "show" action Show("open_inv")
-    # set_70 only changes temperature — no tube on the machine.
+    # set_70 only changes temperature - no tube on the machine.
     if extraction_current() is None or extraction_current()[0] != "set_70":
         use extraction_tube_hud
     imagemap:
