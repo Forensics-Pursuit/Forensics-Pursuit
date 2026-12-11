@@ -2,28 +2,33 @@
     {
         "name": "Backing Card",
         "image_name": "toolbox-backing_card",
+        "description": "A card that holds a lifted fingerprint. Label it with the case number, date and location to keep the chain of custody.",
         "usable": true,
         "action": "use_backing_card"
     },
     {
         "name": "Cartridges",
-        "image_name": "toolbox-cartridges"
+        "image_name": "toolbox-cartridges",
+        "description": "Spare cartridges from the crime-scene kit. Not every tool is needed at every scene."
     },
     {
         "name": "Camera",
         "image_name": "toolbox-camera",
+        "description": "Digital SLR for documenting evidence. Photograph each item before you touch or collect it.",
         "usable": true,
         "action": "use_camera"
     },
     {
         "name": "Evidence Bag",
         "image_name": "toolbox-evidence_bag",
+        "description": "Paper bag for packaging one item of evidence. Hold an evidence item, then use a bag to pack and seal it.",
         "usable": true,
         "action": "use_evidence_bag"
     },
     {
         "name": "Gel Lifter",
         "image_name": "toolbox-gel_lifter",
+        "description": "A gelatin sheet that lifts dust or residue impressions, such as shoeprints, from a surface.",
         "usable": true,
         "action": "use_gel_lifter"
     },
@@ -65,64 +70,76 @@
     {
         "name": "Scalebar",
         "image_name": "toolbox-scalebar",
+        "description": "A ruler placed beside evidence so its true size can be measured from the photograph.",
         "usable": true,
         "action": "use_scalebar"
     },
     {
         "name": "Swab Pack",
         "image_name": "toolbox-swab_pack",
+        "description": "Sterile swabs for collecting biological stains such as blood.",
         "usable": true,
         "action": "use_swab_pack"
     },
     {
         "name": "Tamper Evident Tape",
-        "image_name": "toolbox-tamper_evident_tape"
+        "image_name": "toolbox-tamper_evident_tape",
+        "description": "Tape that shows if a package has been opened. Used to seal evidence bags."
     },
     {
         "name": "Tape",
-        "image_name": "toolbox-tape"
+        "image_name": "toolbox-tape",
+        "description": "General-purpose tape from the crime-scene kit."
     },
     {
         "name": "Tip",
-        "image_name": "toolbox-tip"
+        "image_name": "toolbox-tip",
+        "description": "Disposable tips from the crime-scene kit."
     },
     {
         "name": "Tube",
         "image_name": "toolbox-tube",
+        "description": "A sterile tube that protects a swab during transport. A swab goes in a tube before it goes in a bag.",
         "usable": true,
         "action": "use_tube"
     },
     {
         "name": "UV Light",
-        "image_name": "toolbox-uv_light"
+        "image_name": "toolbox-uv_light",
+        "description": "An ultraviolet lamp that can make some stains and residues easier to see."
     },
     {
         "name": "Black Granular Powder",
         "image_name": "toolbox-black-granular-powder",
+        "description": "Fine powder brushed over a surface to make latent fingerprints visible. Choose a colour that contrasts with the surface.",
         "usable": true,
         "action": "use_black_granular_powder"
     },
     {
         "name": "Gray Granular Powder",
         "image_name": "toolbox-gray-granular-powder",
+        "description": "Fine powder brushed over a surface to make latent fingerprints visible. Choose a colour that contrasts with the surface.",
         "usable": true,
         "action": "use_gray_granular_powder"
     },
     {
         "name": "Gray Magnetic Powder",
         "image_name": "toolbox-gray-magnetic-powder",
+        "description": "Fingerprint powder applied with a magnetic wand. Check what the surface is made of before using it.",
         "usable": true,
         "action": "use_gray_magnetic_powder"
     },
     {
         "name": "Roller",
         "image_name": "toolbox-roller",
+        "description": "A small roller that presses fingerprint tape flat so air bubbles do not spoil the lift.",
         "usable": true,
         "action": "use_roller"
     },
     {
         "name": "Fingerprint Tape",
         "image_name": "toolbox-fingerprint-tape",
+        "description": "Clear lifting tape that picks up a developed fingerprint so it can be placed on a backing card.",
         "usable": true,
         "action": "use_fingerprint_tape"
     },
@@ -136,6 +153,7 @@
     {
         "name": "Pencil Crayon",
         "image_name": "toolbox-red-crayon",
+        "description": "For marking evidence, such as circling a fingerprint so it is easy to find in photographs.",
         "usable": true,
         "action": "use_pencil_crayon"
     },

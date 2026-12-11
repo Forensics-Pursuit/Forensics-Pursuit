@@ -215,14 +215,12 @@ init -10 python:
 
 
     def inventory_hover_enter(item_name, slot_index):
-        """Remember which slot is hovered so the name badge can be drawn at the
-        panel level, where it is not constrained to the 130px tile width."""
+        """Track the hovered slot so its name badge can be drawn at panel level."""
         store.hovered_item_name = item_name
         store.hovered_item_slot = slot_index
 
     def inventory_hover_exit(item_name):
-        # Ren'Py does not guarantee unhovered fires before the next hovered, so
-        # only clear if this slot is still the one being reported.
+        # unhovered can arrive after the next hovered, so check the slot first.
         if store.hovered_item_name == item_name:
             store.hovered_item_name = ""
 
@@ -373,7 +371,8 @@ screen inventory():
                     vbox:
                         spacing 5
                         text "Holding: [held_evidence.name]" size 16 color "#ffffff" bold True
-                        if not asked_lab_transition:
+                        # Photos are saved digitally, so there is nothing to pack.
+                        if not asked_lab_transition and "Photo" not in held_evidence.name:
                             text "Open Toolbox & click Evidence Bag to pack it." size 14 color "#eeeeee"
 
         imagebutton:
@@ -416,8 +415,7 @@ screen inventory():
             for i, item in enumerate(inventory.visible_inventory):
                 use inventory_slot(item, slot_index=i)
 
-    # Name badge for the hovered tile. Drawn here rather than inside the slot so
-    # it gets the full screen width and long names stay on one line.
+    # Name badge for the hovered tile, drawn here so long names fit on one line.
     if hovered_item_name:
         frame:
             xpos 205
@@ -548,13 +546,11 @@ screen inventory_info(name="", image_name="", description=""):
                 outlines [ (1, "#000000", 0, 0) ]
 
             textbutton "Close":
+                style "lab_close_button"
+                text_style "lab_close_button_text"
                 action Hide("inventory_info")
-                text_size 32
                 xalign 0.5
                 yalign 0.92
-                background "#333333cc"
-                hover_background "#555555"
-                padding (24, 12)
 
 
 screen evidence_collected_notice(item_name="Evidence"):
@@ -580,9 +576,14 @@ screen evidence_collected_notice(item_name="Evidence"):
                 color "#ffffff"
                 bold True
 
-            text "It was added to your Evidence inventory. Open the Evidence tab and click the hand button to hold it.":
-                size 18
-                color "#e2edf3"
+            if "Photo" in item_name:
+                text "It was saved to your Evidence inventory. Photos are stored digitally, so they don't need an evidence bag.":
+                    size 18
+                    color "#e2edf3"
+            else:
+                text "It was added to your Evidence inventory. Open the Evidence tab and click the hand button to hold it.":
+                    size 18
+                    color "#e2edf3"
 
     timer 4.5 action Hide("evidence_collected_notice")
 
@@ -597,8 +598,7 @@ transform evidence_notice_appear:
 
 
 screen deferred_lab_transition():
-    # Invisible queue: waits for the current collection/packing interaction to
-    # finish before allowing Nina's lab-transition dialogue to begin.
+    # Waits until the player is free, then starts Nina's lab prompt.
     timer 0.25 repeat True action Function(begin_pending_lab_transition)
 
 
@@ -633,7 +633,8 @@ screen open_inv():
                     vbox:
                         spacing 5
                         text "Holding: [held_evidence.name]" size 18 color "#ffffff" bold True xalign 0.5
-                        if not asked_lab_transition:
+                        # Photos are saved digitally, so there is nothing to pack.
+                        if not asked_lab_transition and "Photo" not in held_evidence.name:
                             text "Open Toolbox -> Click 'Evidence Bag' to pack it." size 14 color "#eeeeee" xalign 0.5
 
 
@@ -648,79 +649,183 @@ default courtroom_ui_active = False
 # Lowered while the inventory covers the courtroom's dialogue box.
 default dialogue_boxes_visible = True
 
+transform blood_bench_countdown(seconds):
+    xzoom 1.0
+    linear seconds xzoom 0.0
+
+
 screen blood_test_screen(location="lamp"):
     modal True
     zorder 120
-    add Solid("#000000b8")
+    add Solid("#000000c8")
 
-    $ _applied = blood_test_applied_count(location)
-    $ _positive = get_blood_test_positive(location)
     $ _label = BLOOD_TEST_LABELS.get(location, location)
-    $ _instruction = blood_test_instruction(location)
+    $ _outcome = blood_bench_current_outcome(location)
+    $ _failed = _outcome in BLOOD_BENCH_FAILED
+    $ _message = blood_bench_message(location)
+    $ _result_bg = "#1e5a37" if _outcome == "positive" else ("#6b2a2a" if _failed else ("#7a2f52" if _outcome == "pink" else "#1a3344"))
 
     frame:
-        align (0.5, 0.5)
+        # Fixed top so the bottles don't move as messages grow.
+        xalign 0.5
+        ypos 150
         background Frame("gui/frame.png", 10, 10)
-        padding (36, 30)
-        xsize 720
+        padding (44, 34)
+        xsize 1320
 
         vbox:
-            spacing 14
+            spacing 20
             xfill True
 
-            text "Presumptive Blood Test" size 30 color "#ffffff" bold True xalign 0.5
-            text "Location: [_label]" size 20 color "#dddddd" xalign 0.5
-
-            # Reaction / swab area only — no reagent list (students discover tools themselves).
-            fixed:
-                xysize (280, 180)
+            vbox:
                 xalign 0.5
+                spacing 4
+                text "Presumptive Blood Test" size 36 color "#ffffff" bold True xalign 0.5
+                text "Sample: [_label]" size 22 color "#cfd8dc" xalign 0.5
 
-                frame:
-                    xysize (280, 180)
-                    background "#2b2b2b"
-                    padding (12, 12)
+            hbox:
+                spacing 34
 
-                    vbox:
-                        spacing 8
-                        xalign 0.5
-                        yalign 0.5
-                        text "Testing swab" size 18 color "#aaaaaa" xalign 0.5
+                # ---- 1. Test swab ----
+                vbox:
+                    xsize 300
+                    spacing 12
+                    text "1. TEST SWAB" size 20 color "#8fd3ff" bold True
 
-                        if _positive:
-                            frame:
-                                xysize (160, 70)
-                                background "#ff4d8d"
-                                xalign 0.5
-                                text "PINK +" size 28 color "#ffffff" bold True xalign 0.5 yalign 0.5
-                        elif _applied > 0:
-                            frame:
-                                xysize (160, 70)
-                                background "#e8e8e8"
-                                xalign 0.5
-                                text "Waiting..." size 18 color "#555555" xalign 0.5 yalign 0.5
-                        else:
-                            frame:
-                                xysize (160, 70)
-                                background "#555555"
-                                xalign 0.5
-                                text "Ready" size 18 color "#cccccc" xalign 0.5 yalign 0.5
+                    frame:
+                        xysize (300, 230)
+                        background "#20262c"
+                        padding (0, 0)
+                        # Stick, then the cotton tip that takes the colour.
+                        add Solid("#d9c7a3") xysize (14, 130) xalign 0.5 ypos 92
+                        add Solid("#00000055") xysize (84, 104) xalign 0.5 ypos 10
+                        add Solid(blood_bench_swab_color(location)) xysize (76, 96) xalign 0.5 ypos 14
 
-            frame:
-                background "#1a3344"
-                padding (16, 12)
-                xfill True
-                text "[_instruction]" size 18 color "#eeeeee"
+                    text blood_bench_swab_caption(location) size 20 color "#ffffff" xalign 0.5 text_align 0.5
 
-            if _positive:
-                text "TEST COMPLETE — Presumptive positive only, not a confirmatory human-blood ID." size 16 color "#f1c40f" bold True xalign 0.5
-            else:
-                text "Close this panel, choose reagents from the toolbox, then click the stain to apply them." size 15 color "#cccccc" xalign 0.5
+                    if not blood_bench_sampled and not _outcome:
+                        textbutton "Rub a test swab on the stain":
+                            xalign 0.5
+                            text_size 20
+                            text_color "#ffffff"
+                            text_hover_color "#ffffff"
+                            background "#2d6f8f"
+                            hover_background "#3a8bb3"
+                            padding (16, 10)
+                            action Function(blood_bench_take_sample)
 
-            textbutton "Close":
+                # ---- 2. Reagents ----
+                vbox:
+                    xsize 470
+                    spacing 12
+                    text "2. REAGENTS" size 20 color "#8fd3ff" bold True
+
+                    hbox:
+                        spacing 10
+                        for _key, _name, _image in BLOOD_BENCH_REAGENTS:
+                            button:
+                                xysize (150, 190)
+                                padding (6, 8)
+                                background "#1a3344"
+                                hover_background "#245273"
+                                insensitive_background "#141d24"
+                                sensitive blood_bench_can_add(location, _key)
+                                action Function(blood_bench_add, _key)
+                                tooltip "Add one drop of [_name]"
+
+                                vbox:
+                                    xalign 0.5
+                                    spacing 6
+                                    add Transform(_image, xysize=(110, 110)) xalign 0.5
+                                    text _name size 18 color "#ffffff" xalign 0.5 text_align 0.5
+
+                    if blood_bench_drops:
+                        $ _added = ",  ".join(
+                            "{}. {}".format(_n + 1, BLOOD_BENCH_REAGENT_NAMES[_r])
+                            for _n, _r in enumerate(blood_bench_drops)
+                        )
+                        text "Added: [_added]" size 18 color "#cfd8dc"
+                    elif blood_bench_sampled and not _outcome:
+                        text "Click a bottle to add one drop." size 18 color "#cfd8dc"
+                    elif not _outcome:
+                        text "Take a sample first." size 18 color "#8fa6b4"
+
+                # ---- 3. Observation ----
+                vbox:
+                    xsize 400
+                    spacing 12
+                    text "3. OBSERVATION" size 20 color "#8fd3ff" bold True
+
+                    frame:
+                        xsize 400
+                        background _result_bg
+                        padding (18, 14)
+                        text "[_message]" size 19 color "#ffffff" line_spacing 3
+
+                    if _outcome == "pink":
+                        # Reading window: the result is void when the bar runs out.
+                        frame:
+                            xsize 400
+                            ysize 14
+                            background "#00000066"
+                            padding (0, 0)
+                            add Solid("#f1c40f") xysize (400, 14) at blood_bench_countdown(BLOOD_BENCH_READ_SECONDS)
+
+                        textbutton "Record: presumptive positive":
+                            text_size 20
+                            text_color "#ffffff"
+                            text_hover_color "#ffffff"
+                            background "#27ae60"
+                            hover_background "#2ecc71"
+                            padding (16, 10)
+                            action Function(blood_bench_confirm)
+
+                        timer BLOOD_BENCH_READ_SECONDS action Function(blood_bench_timeout)
+
+                    elif _failed:
+                        textbutton "Start again with a fresh swab":
+                            text_size 20
+                            text_color "#ffffff"
+                            text_hover_color "#ffffff"
+                            background "#c0792b"
+                            hover_background "#e08e33"
+                            padding (16, 10)
+                            action Function(blood_bench_retry)
+
+            hbox:
                 xalign 0.5
-                text_size 22
-                action Function(close_blood_test_screen)
+                spacing 24
+
+                if not blood_reagents_verified:
+                    textbutton "Check reagents on a known sample":
+                        text_size 20
+                        text_color "#ffffff"
+                        text_hover_color "#ffffff"
+                        background "#34495e"
+                        hover_background "#46627f"
+                        padding (16, 10)
+                        action Function(blood_bench_run_control)
+                else:
+                    text "Reagents checked on a known sample" size 18 color "#2ecc71" yalign 0.5
+
+                if blood_bench_procedure_learned and not _outcome:
+                    textbutton "Repeat the same procedure":
+                        text_size 20
+                        text_color "#ffffff"
+                        text_hover_color "#ffffff"
+                        background "#2d6f8f"
+                        hover_background "#3a8bb3"
+                        padding (16, 10)
+                        action Function(blood_bench_repeat)
+
+                textbutton "Close":
+                    style "lab_close_button"
+                    text_style "lab_close_button_text"
+                    action Function(close_blood_test_screen)
+
+    $ _bench_tooltip = GetTooltip()
+    if _bench_tooltip:
+        text "[_bench_tooltip]" size 20 color "#ffffff" xalign 0.5 yalign 0.96 outlines [(2, "#000000", 0, 0)]
 
 screen pack_evidence_screen():
     modal True
@@ -731,7 +836,6 @@ screen pack_evidence_screen():
         background Frame("gui/frame.png", 10, 10)
         padding (45, 40)
         xsize 700
-        ysize 650
         
         vbox:
             spacing 25
@@ -770,13 +874,13 @@ screen pack_evidence_screen():
                         align (0.5, 0.5)
                         at Transform(zoom=0.8)
                         tooltip "Apply Tamper Evident Tape to seal"
-                    text "Click tape to seal the bag" size 14 color "#aaa" xalign 0.5
+                    text "Click the tape to seal the bag" size 20 color "#dddddd" xalign 0.5
             else:
                 vbox:
                     spacing 10
                     xalign 0.5
                     text "Bag Status: SEALED" color "#2ecc71" bold True xalign 0.5 size 20
-                    text "Ready to store in evidence inventory." size 14 color "#aaa" xalign 0.5
+                    text "Ready to store in evidence inventory." size 20 color "#dddddd" xalign 0.5
             
             hbox:
                 spacing 40
@@ -788,8 +892,8 @@ screen pack_evidence_screen():
                     background "#27ae60"
                     hover_background "#2ecc71"
                 
-                textbutton "Cancel" action [Hide("pack_evidence_screen"), Show("inventory")]:
-                    padding (20, 10)
-                    background "#c0392b"
-                    hover_background "#e74c3c"
+                textbutton "Cancel":
+                    style "lab_close_button"
+                    text_style "lab_close_button_text"
+                    action [Hide("pack_evidence_screen"), Show("inventory")]
 

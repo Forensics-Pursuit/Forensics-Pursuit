@@ -1373,7 +1373,8 @@ style skip_triangle:
 
 screen notify(message):
 
-    zorder 100
+    # Above the inventory and item cards.
+    zorder 500
     style_prefix "notify"
 
     frame at notify_appear:

@@ -83,11 +83,6 @@ screen study_observe_label():
         # TEMPORARILY DISABLED: right-side route to the door/shoeprint scene.
         # hotspot (1522, 121, 396, 935) action [Hide("study_observe_label"), Jump("study_door")] tooltip "Move this way?"
 
-        if not splatter_collected:
-            hotspot (577, 575, 274, 237) action Function(click_blood_splatter_direct) tooltip "inspect"
-        else:
-            hotspot (577, 575, 274, 237) action NullAction() tooltip "Blood Splatter (Photographed)"
-
         if active_tool == "camera":
             hotspot (884, 322, 200, 266) action Function(click_lamp_far_direct) tooltip "Photograph lamp (overall)"
         else:
@@ -101,6 +96,13 @@ screen study_observe_label():
 
         hotspot (363, 816, 336, 261) action [Hide("study_observe_label"), Jump("study_blood_pool")] tooltip "inspect"
         hotspot (604, 602, 243, 220) action [Hide("study_observe_label"), Jump("study_blood_pool")] tooltip "inspect"
+
+        # After the blood-pool hotspots so it wins where they overlap.
+        if active_tool == "camera":
+            if not splatter_collected:
+                hotspot (577, 575, 274, 237) action Function(click_blood_splatter_direct) tooltip "Photograph blood splatter"
+            else:
+                hotspot (577, 575, 274, 237) action NullAction() tooltip "Blood Splatter (Photographed)"
 
         $ tooltip = GetTooltip()
         if tooltip:
@@ -240,6 +242,11 @@ screen game_mode_selection():
                     bold True
 
 
+screen scene_idle():
+    # Empty wait screen; the scene's own screens handle the clicks.
+    null
+
+
 screen scene_back_arrow(current_screen, destination):
     zorder 90
 
@@ -271,7 +278,7 @@ label evidence_collection_start:
 
     d "Address: 41 Columbia Street, Delhi, ON N4B 4M6"
 
-    $ player_name = renpy.input("Enter your name")
+    $ player_name = renpy.input("Enter your name", length=24)
     $ player_name = player_name.strip()
     if not player_name:
         $ player_name = "Player"
@@ -291,8 +298,7 @@ label standalone_lab_start:
 label standalone_courtroom_start:
     $ initialize_courtroom_route()
 
-    # Lex's examination is generated live, so without an API key there is nothing
-    # to play. Say so plainly instead of letting error strings become dialogue.
+    # The courtroom needs an API key; explain instead of starting it.
     if not courtroom_api_key_available():
         call screen courtroom_api_key_missing
         if not courtroom_api_key_available():
@@ -313,7 +319,9 @@ label study_bg:
     show screen leave_lab_button_screen
 
     window hide
-    $ renpy.pause(9999, hard=True)
+    # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
+    while True:
+        call screen scene_idle
 
 
 # TEMPORARILY DISABLED: right-side door and shoeprint scene.
@@ -394,7 +402,9 @@ label study_lamp:
     show screen open_inv
     show screen leave_lab_button_screen
     window hide
-    $ renpy.pause(9999, hard=True)
+    # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
+    while True:
+        call screen scene_idle
 
 
 screen lamp_observe_label():
@@ -409,30 +419,13 @@ screen lamp_observe_label():
     $ lamp_photo_item = evids.get("Photo of Lamp")
     $ lamp_photo_collected = lamp_photo_item in evidence._inventory if lamp_photo_item else False
 
-    textbutton "Leave Location":
-        xpos 20
-        ypos 20
-        text_size 24
-        background "#c0392b"
-        hover_background "#e74c3c"
-        padding (15, 8)
-        action [Hide("lamp_observe_label"), Jump("study_bg")]
-        tooltip "Go Back (Hotkey: L)"
+    # Leave with the back arrow or the L key.
 
     imagemap:
         ground "images/Scenes/lamp-bg.png"
 
         # Hotspot for the bloody fingerprint
         hotspot (980, 741, 231, 242) action [Hide("lamp_observe_label"), Jump("study_fingerprint_zoom")] tooltip "inspect"
-
-        # Hotspot for taking photo of the lamp
-        if not lamp_photo_collected:
-            if active_tool == "camera":
-                hotspot (841, 139, 534, 432) action Function(click_lamp_direct) tooltip "inspect"
-            else:
-                hotspot (841, 139, 534, 432) action NullAction() tooltip "inspect"
-        else:
-            hotspot (841, 139, 534, 432) action NullAction() tooltip "Photo of Lamp collected"
 
         # Hotspot for blood sample on the lamp-bg page
         if not lamp_blood_collected:
@@ -442,6 +435,13 @@ screen lamp_observe_label():
                 hotspot (884, 75, 425, 387) action NullAction() tooltip "inspect"
         else:
             hotspot (884, 75, 425, 387) action NullAction() tooltip "Blood Sample (Lamp collected)"
+
+        # Lamp photo hotspot, after the blood hotspot so it wins where they overlap.
+        if active_tool == "camera":
+            if not lamp_photo_collected:
+                hotspot (841, 75, 534, 496) action Function(click_lamp_direct) tooltip "Photograph lamp"
+            else:
+                hotspot (841, 75, 534, 496) action NullAction() tooltip "Photo of Lamp collected"
 
         $ tooltip = GetTooltip()
         if tooltip:
@@ -464,7 +464,9 @@ label study_fingerprint_zoom:
     show screen open_inv
     show screen leave_lab_button_screen
     window hide
-    $ renpy.pause(9999, hard=True)
+    # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
+    while True:
+        call screen scene_idle
 
 label study_blood_pool:
     scene blood-pool-bg
@@ -475,7 +477,9 @@ label study_blood_pool:
     show screen open_inv
     show screen leave_lab_button_screen
     window hide
-    $ renpy.pause(9999, hard=True)
+    # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
+    while True:
+        call screen scene_idle
 
 screen blood_pool_observe_label():
     key "l" action [Hide("blood_pool_observe_label"), Jump("study_bg")]
@@ -488,15 +492,7 @@ screen blood_pool_observe_label():
     $ pool_photo = evids.get("Photo of Blood Pool")
     $ pool_photo_collected = pool_photo in evidence._inventory if pool_photo else False
 
-    textbutton "Leave Location":
-        xpos 20
-        ypos 20
-        text_size 24
-        background "#c0392b"
-        hover_background "#e74c3c"
-        padding (15, 8)
-        action [Hide("blood_pool_observe_label"), Jump("study_bg")]
-        tooltip "Go Back (Hotkey: L)"
+    # Leave with the back arrow or the L key.
 
     imagemap:
         ground "images/Scenes/blood-pool-bg.png"
@@ -553,19 +549,19 @@ screen fingerprint_zoom_label():
         padding (16, 12)
         vbox:
             spacing 4
-            text "Camera setup" size 18 color "#7ec8e3" bold True
+            text "Camera setup" size 24 color "#7ec8e3" bold True
             if fingerprint_camera_equip_lens:
-                text "Macro Lens: Ready" size 16 color "#2ecc71"
+                text "Macro Lens: Ready" size 21 color "#2ecc71"
             else:
-                text "Macro Lens: Needed" size 16 color "#e74c3c"
+                text "Macro Lens: Needed" size 21 color "#e74c3c"
             if fingerprint_camera_equip_flashlight:
-                text "Flashlight: Ready" size 16 color "#2ecc71"
+                text "Flashlight: Ready" size 21 color "#2ecc71"
             else:
-                text "Flashlight: Needed" size 16 color "#e74c3c"
+                text "Flashlight: Needed" size 21 color "#e74c3c"
             if fingerprint_camera_equip_tripod:
-                text "Tripod: Ready" size 16 color "#2ecc71"
+                text "Tripod: Ready" size 21 color "#2ecc71"
             else:
-                text "Tripod: Needed" size 16 color "#e74c3c"
+                text "Tripod: Needed" size 21 color "#e74c3c"
     # Hotkey to leave the location
     key "l" action [Hide("fingerprint_zoom_label"), Jump("study_lamp")]
     key "L" action [Hide("fingerprint_zoom_label"), Jump("study_lamp")]
@@ -644,7 +640,12 @@ screen backing_card_form_screen():
                     background "#2c3e50"
                     hover_background "#34495e"
                     
-            textbutton "Cancel" action Hide("backing_card_form_screen") xalign 0.5 yoffset 10
+            textbutton "Cancel":
+                style "lab_close_button"
+                text_style "lab_close_button_text"
+                xalign 0.5
+                yoffset 10
+                action Hide("backing_card_form_screen")
 
 
 screen scalebar_label_screen():
@@ -690,23 +691,27 @@ screen scalebar_label_screen():
                     background "#2c3e50"
                     hover_background "#34495e"
             
-            textbutton "Cancel" action Hide("scalebar_label_screen") xalign 0.5
+            textbutton "Cancel":
+                style "lab_close_button"
+                text_style "lab_close_button_text"
+                xalign 0.5
+                action Hide("scalebar_label_screen")
 
 
 screen leave_lab_button_screen():
     # Above study imagemaps / open_inv so it stays visible after Nina's "No".
     zorder 250
     if store.show_leave_button:
-        textbutton "Move to Lab" action Jump("lab_scene"):
-            xalign 0.95
-            yalign 0.05
-            text_size 24
-            background "#c0392b"
-            hover_background "#e74c3c"
-            padding (15, 8)
+        textbutton "Move to Lab":
+            style "lab_close_button"
+            text_style "lab_close_button_text"
+            xalign 0.97
+            ypos 24
+            action Jump("lab_scene")
 
 
 label nina_lab_transition_dialogue:
+    # Runs in a new context. Returns True to go to the lab.
     hide screen deferred_lab_transition
     hide screen evidence_collected_notice
     hide screen fingerprint_zoom_label
@@ -724,36 +729,19 @@ label nina_lab_transition_dialogue:
     hide screen blood_test_screen
     hide screen camera_hint_overlay
 
-    if fingerprint_collected and fingerprint_method == "powder":
-        $ evidence_wrong_moves += 1
-        $ evidence_score = max(0, evidence_score - 10)
-
-    $ collection_grade = collection_letter_grade()
-    $ _mistakes = evidence_wrong_moves
-
     show nina normal1
     n "Great work, [player_name]! You've collected [len(evidence._inventory)] evidence items."
-
-    if _mistakes == 0:
-        n "I didn't catch any procedural mistakes during collection. Your overall rating is [collection_grade]."
-    elif _mistakes == 1:
-        n "I noted 1 procedural mistake during collection. Your overall rating is [collection_grade]."
-    else:
-        n "I noted [_mistakes] procedural mistakes during collection. Your overall rating is [collection_grade]."
-
-    if fingerprint_collected and fingerprint_method == "powder":
-        n "One thing to flag: you used granular powder to develop the print on the lamp. That's a metal surface, so Hungarian Red dye followed by distilled water would have been the better method — I've logged that as one of the mistakes."
-
+    n "When we leave, I'll go over how the collection went."
     n "Would you like to head to the lab to process them now?"
 
     menu:
         "Yes, let's go to the lab.":
-            jump lab_scene
+            return True
         "No, I want to keep looking around.":
             n "Alright, let me know when you're ready. You can click the 'Move to Lab' button at the top right of the screen at any time."
+            # Shows the Move to Lab button.
             $ store.show_leave_button = True
-            show screen leave_lab_button_screen
-            jump study_bg
+            return False
 
 
 label lab_scene:
@@ -804,6 +792,9 @@ label lab_scene:
                     n "Alright, but any missing, loose, or unsealed evidence will not be available for analysis."
                     hide nina
 
+        # Rubric and Mistakes clipboard, before loose evidence is left behind.
+        call collection_review
+
     $ prepare_collected_evidence_for_lab()
 
     scene hallway-bg
@@ -832,7 +823,7 @@ label nina_fingerprint_swab_warning:
 label nina_magnetic_powder_warning:
     show nina normal1
     n "Wait, [player_name]! That's magnetic powder."
-    n "This is a metal lamp.You should only use magnetic powder on non-metallic surfaces. Using it on the fingerprint will ruin the evidence!"
+    n "This is a metal lamp. You should only use magnetic powder on non-metallic surfaces. Using it on the fingerprint will ruin the evidence!"
     return
 
 label nina_fingerprint_camera_setup_warning(missing_part="Macro Lens"):
@@ -850,6 +841,6 @@ label nina_blood_test_order_warning:
 label nina_blood_test_required_warning:
     show nina talk at right
     n "Not yet, [player_name]. Run a presumptive blood test on this stain first."
-    n "There are three test solutions in your toolbox — apply them to the stain, then collect a clean swab once you see a reaction."
+    n "Click the stain to open the test bench. Work on a test swab there, and collect a clean swab of the stain once you have a positive result."
     hide nina
     return

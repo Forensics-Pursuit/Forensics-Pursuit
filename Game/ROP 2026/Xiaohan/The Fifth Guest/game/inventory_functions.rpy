@@ -34,9 +34,7 @@ default game_route = ""
 default lab_blood_samples = []
 default lab_fingerprint_loaded = False
 
-# Kastle–Meyer presumptive blood test (per location).
-# mask bits: methanol=1, phenolphthalein=2, hydrogen_peroxide=4; all applied = 7
-# order string silently tracks application sequence for scoring (no player hints).
+# Presumptive blood test, per location. *_mask and *_order are unused (old saves).
 default blood_test_lamp_mask = 0
 default blood_test_lamp_order = ""
 default blood_test_lamp_positive = False
@@ -50,6 +48,15 @@ default blood_test_pool_order = ""
 default blood_test_pool_positive = False
 default blood_test_pool_mistakes = 0
 default active_blood_test_location = ""
+
+# Test bench: the current attempt on a test swab.
+default blood_bench_sampled = False
+default blood_bench_drops = []
+default blood_bench_outcome = ""
+default blood_bench_note = ""
+# Reagents checked on a known sample; one correct test already carried out.
+default blood_reagents_verified = False
+default blood_bench_procedure_learned = False
 default camera_hint_level = 0
 default pending_photo_location = ""
 default pending_photo_accepted = False
@@ -68,6 +75,8 @@ init -5 python:
         store.evidence_bags_left = 5
         store.evidence_wrong_moves = 0
         store.evidence_score = 100
+        store.mistake_inventory = Inventory()
+        store.collection_end_checked = False
         store.asked_lab_transition = False
         store.lab_transition_pending = False
         store.show_leave_button = False
@@ -104,6 +113,12 @@ init -5 python:
         store.blood_test_pool_positive = False
         store.blood_test_pool_mistakes = 0
         store.active_blood_test_location = ""
+        store.blood_bench_sampled = False
+        store.blood_bench_drops = []
+        store.blood_bench_outcome = ""
+        store.blood_bench_note = ""
+        store.blood_reagents_verified = False
+        store.blood_bench_procedure_learned = False
         store.camera_hint_level = 0
         store.pending_photo_location = ""
         store.pending_photo_accepted = False
@@ -112,15 +127,13 @@ init -5 python:
         store.lab_fingerprint_loaded = False
         store.lab_gameplay_initialized = False
 
-        # Inventory instances are created during init, so they must be cleared
-        # explicitly whenever a new route starts.
+        # Inventories are created at init, so clear them for each new route.
         store.toolbox.reset_inventory()
         store.evidence.reset_inventory()
         store.evids = load_items("jsons/evidence.json")
         store.tools = load_items("jsons/toolbox.json")
 
-        # Fresh camera overlay state for New Game / route resets.
-        # Direct lab route still gets a clean camera state but does not use it.
+        # Fresh camera state for every route.
         initialize_camera_system()
 
     def initialize_collection_route():
@@ -170,8 +183,7 @@ init -5 python:
         store.score = 0
         store.evidences.reset_inventory()
 
-        # Carry the name entered at the crime scene into the witness stand, so a
-        # continuous playthrough does not ask for it twice.
+        # Reuse the crime-scene name so the courtroom doesn't ask again.
         collected_name = getattr(store, "player_name", "") or ""
         if collected_name and collected_name != "Player":
             store.player_fname = collected_name
@@ -284,11 +296,11 @@ init -5 python:
                 store.evidence.delete_from_inventory(item)
 
     def ensure_lab_buffer_in_evidence():
-        """Deprecated — reagents are on the prep table. Kept as a no-op for old callers."""
+        """Deprecated: reagents are on the prep table."""
         remove_lab_buffer_from_evidence()
 
     def use_buffer_atl_prok():
-        """Legacy inventory action — point players at the table bottles."""
+        """Legacy action: point players at the table bottles."""
         renpy.hide_screen("inventory_info")
         renpy.hide_screen("inventory")
         if not renpy.get_screen("swab_screen"):
@@ -311,8 +323,7 @@ init -5 python:
             is_photo = "Photo" in item.name
             is_bagged = "(Packed & Sealed)" in (item.description or "")
 
-            # Loose or unsealed physical evidence stays at the crime scene.
-            # Photographs do not require a bag and may always be transferred.
+            # Loose or unsealed evidence stays behind; photos always transfer.
             if not is_photo and not is_bagged:
                 continue
 
@@ -688,7 +699,7 @@ init -5 python:
         renpy.jump("new_tube")
 
     def use_lab_ethanol():
-        """Ethanol additions during extraction — plays out as a pour mini-game."""
+        """Ethanol additions during extraction (pour mini-game)."""
         renpy.hide_screen("inventory")
         renpy.hide_screen("inventory_info")
         renpy.hide_screen("open_inv")
@@ -716,14 +727,6 @@ init -5 python:
 
     BLOOD_TEST_LOCATIONS = ("lamp", "floor", "pool")
     BLOOD_TEST_REAGENTS = ("methanol", "phenolphthalein", "hydrogen_peroxide")
-    # Correct procedure order (used only for silent scoring — never shown to player).
-    BLOOD_TEST_CORRECT_ORDER = ("methanol", "phenolphthalein", "hydrogen_peroxide")
-    BLOOD_TEST_REAGENT_BITS = {
-        "methanol": 1,
-        "phenolphthalein": 2,
-        "hydrogen_peroxide": 4,
-    }
-    BLOOD_TEST_ALL_BITS = 7
     BLOOD_TEST_LABELS = {
         "lamp": "lamp blood stain",
         "floor": "floor blood pool",
@@ -776,40 +779,213 @@ init -5 python:
             get_blood_test_mistakes(location) + 1,
         )
 
-    def blood_test_has_reagent(location, reagent):
-        bit = BLOOD_TEST_REAGENT_BITS.get(reagent, 0)
-        return bool(get_blood_test_mask(location) & bit)
+    # ---- Test bench ----
+    # Reagents go on a separate test swab; the order of the drops decides the result.
 
-    def blood_test_applied_count(location):
-        mask = get_blood_test_mask(location)
-        return bin(mask).count("1")
+    BLOOD_BENCH_REAGENTS = (
+        ("methanol", "Methanol", "toolbox-methanol"),
+        ("phenolphthalein", "Phenolphthalein", "toolbox-phenolphthalein"),
+        ("hydrogen_peroxide", "Hydrogen Peroxide", "toolbox-hydrogen_peroxide"),
+    )
+    BLOOD_BENCH_REAGENT_NAMES = dict((key, name) for key, name, image in BLOOD_BENCH_REAGENTS)
 
-    def blood_test_game_score(location):
-        """Per-location mini-game score; incorrect procedure quietly costs points."""
-        return max(0, 100 - (get_blood_test_mistakes(location) * 25))
+    # Seconds the player has to record the colour change.
+    BLOOD_BENCH_READ_SECONDS = 12.0
 
-    def reset_blood_test_sequence(location):
-        set_blood_test_mask(location, 0)
-        set_blood_test_order(location, "")
-        set_blood_test_positive(location, False)
+    # Outcomes that end an attempt and need a fresh swab.
+    BLOOD_BENCH_FAILED = ("invalid_order", "weak", "late")
 
-    def blood_test_instruction(location):
-        """Vague guidance only — never names solutions or order."""
+    BLOOD_BENCH_DROP_NOTES = {
+        "methanol": "Methanol added. The swab is damp; no colour change.",
+        "phenolphthalein": "Phenolphthalein added. The swab stays colourless, as it should at this point.",
+        "hydrogen_peroxide": "Hydrogen peroxide added. No colour change.",
+    }
+
+    BLOOD_BENCH_OUTCOME_TEXT = {
+        "pink": (
+            "The swab turned pink the moment the last drop went on. "
+            "Record the result now: only an immediate colour change counts."
+        ),
+        "positive": (
+            "Presumptive positive for blood. This is a screening result only; "
+            "it does not confirm human blood. Close this panel and collect a "
+            "clean swab of the stain for the lab."
+        ),
+        "invalid_order": (
+            "Invalid test. Hydrogen peroxide went on before the phenolphthalein, "
+            "so the colour could come from the reagents reacting with each other "
+            "rather than from blood. The peroxide is always the last drop. "
+            "Start again with a fresh test swab."
+        ),
+        "weak": (
+            "Unreliable result: only a faint, slow colour. Alcohol goes on first "
+            "to break open the red blood cells so the test can reach the "
+            "haemoglobin. Start again with a fresh test swab."
+        ),
+        "late": (
+            "Too slow. Phenolphthalein turns pink on its own in air after a "
+            "while, so a colour that is not recorded straight away cannot be "
+            "trusted. Start again with a fresh test swab."
+        ),
+    }
+
+    BLOOD_BENCH_NO_CONTROL_NOTE = (
+        "Note: the reagents were not checked on a known sample first. "
+        "A result without a control is easy to challenge in court."
+    )
+
+    def blood_bench_reset():
+        """Fresh test swab: nothing sampled, nothing added."""
+        store.blood_bench_sampled = False
+        store.blood_bench_drops = []
+        store.blood_bench_outcome = ""
+        store.blood_bench_note = ""
+
+    def blood_bench_current_outcome(location):
         if get_blood_test_positive(location):
+            return "positive"
+        return store.blood_bench_outcome
+
+    def blood_bench_message(location):
+        """Text for the observation box."""
+        outcome = blood_bench_current_outcome(location)
+        if outcome:
+            text = BLOOD_BENCH_OUTCOME_TEXT[outcome]
+            if outcome == "positive" and not store.blood_reagents_verified:
+                text = text + "\n\n" + BLOOD_BENCH_NO_CONTROL_NOTE
+            return text
+        if store.blood_bench_note:
+            return store.blood_bench_note
+        if not store.blood_bench_sampled:
             return (
-                "A pink color appeared. This is a presumptive positive only — "
-                "it does not confirm human blood. You may now collect a clean evidentiary swab."
+                "Reagents never go on the evidence itself. Rub a clean test "
+                "swab on the edge of the stain first."
             )
-        applied = blood_test_applied_count(location)
-        if applied == 0:
-            return (
-                "Select reagents from your toolbox and apply them to this stain. "
-                "Watch the swab for a reaction."
-            )
-        return "Continue testing this stain. Watch the swab for a reaction."
+        return "Add the reagents to the test swab one drop at a time. Watch the swab after each drop."
+
+    def blood_bench_swab_color(location):
+        outcome = blood_bench_current_outcome(location)
+        if outcome in ("pink", "positive", "invalid_order"):
+            return "#ff4d8d"
+        if outcome in ("weak", "late"):
+            return "#e8b3c4"
+        if store.blood_bench_sampled:
+            return "#8a3b2e"
+        return "#ece7da"
+
+    def blood_bench_swab_caption(location):
+        outcome = blood_bench_current_outcome(location)
+        if outcome in ("pink", "positive"):
+            return "Bright pink, immediately"
+        if outcome == "invalid_order":
+            return "Pink, but the test is invalid"
+        if outcome == "weak":
+            return "Faint pink, slow to appear"
+        if outcome == "late":
+            return "Pink, but read too late"
+        if store.blood_bench_sampled:
+            return "Stain transferred to the swab"
+        return "Clean test swab"
+
+    def blood_bench_can_add(location, reagent):
+        return (
+            store.blood_bench_sampled
+            and not blood_bench_current_outcome(location)
+            and reagent not in store.blood_bench_drops
+        )
+
+    def blood_bench_take_sample():
+        if store.blood_bench_sampled:
+            return
+        store.blood_bench_sampled = True
+        store.blood_bench_note = (
+            "A little of the stain is now on the test swab. "
+            "The stain itself stays untouched for DNA."
+        )
+        renpy.restart_interaction()
+
+    BLOOD_BENCH_MISTAKES = {
+        "invalid_order": "Wrong Blood Test Order",
+        "weak": "Skipped the Methanol",
+    }
+
+    def blood_bench_record_mistake(location, outcome=""):
+        store.evidence_wrong_moves += 1
+        store.evidence_score = max(0, store.evidence_score - 5)
+        add_blood_test_mistake(location)
+        if outcome in BLOOD_BENCH_MISTAKES:
+            add_mistake(BLOOD_BENCH_MISTAKES[outcome], spot=collection_spot_for_location(location))
+
+    def blood_bench_add(reagent):
+        """Add one drop of a reagent to the test swab."""
+        location = store.active_blood_test_location
+        if not blood_bench_can_add(location, reagent):
+            return
+
+        drops = store.blood_bench_drops
+        drops.append(reagent)
+
+        if "phenolphthalein" in drops and "hydrogen_peroxide" in drops:
+            # Both colour-forming reagents are on the swab: the test resolves.
+            indicator = drops.index("phenolphthalein")
+            if drops.index("hydrogen_peroxide") < indicator:
+                outcome = "invalid_order"
+            elif "methanol" not in drops or drops.index("methanol") > indicator:
+                outcome = "weak"
+            else:
+                outcome = "pink"
+            store.blood_bench_outcome = outcome
+            if outcome != "pink":
+                blood_bench_record_mistake(location, outcome)
+        else:
+            store.blood_bench_note = BLOOD_BENCH_DROP_NOTES[reagent]
+
+        renpy.restart_interaction()
+
+    def blood_bench_confirm():
+        """Player records the immediate pink as a presumptive positive."""
+        location = store.active_blood_test_location
+        if store.blood_bench_outcome != "pink":
+            return
+        store.blood_bench_outcome = ""
+        store.blood_bench_procedure_learned = True
+        set_blood_test_positive(location, True)
+        renpy.notify("Presumptive positive recorded for the {}.".format(BLOOD_TEST_LABELS[location]))
+        renpy.restart_interaction()
+
+    def blood_bench_timeout():
+        """The reading window closed before the result was recorded."""
+        if store.blood_bench_outcome == "pink":
+            store.blood_bench_outcome = "late"
+            renpy.restart_interaction()
+
+    def blood_bench_retry():
+        blood_bench_reset()
+        renpy.restart_interaction()
+
+    def blood_bench_repeat():
+        """Later stains: repeat the procedure already carried out correctly."""
+        location = store.active_blood_test_location
+        if not store.blood_bench_procedure_learned or get_blood_test_positive(location):
+            return
+        store.blood_bench_sampled = True
+        store.blood_bench_drops = [key for key, name, image in BLOOD_BENCH_REAGENTS]
+        store.blood_bench_outcome = ""
+        set_blood_test_positive(location, True)
+        renpy.notify("Presumptive positive recorded for the {}.".format(BLOOD_TEST_LABELS[location]))
+        renpy.restart_interaction()
+
+    def blood_bench_run_control():
+        """Check the reagents on a known blood standard and a blank swab."""
+        store.blood_reagents_verified = True
+        renpy.notify("Control: known blood turned pink at once, the blank swab stayed colourless. Reagents are working.")
+        renpy.restart_interaction()
 
     def open_blood_test_screen(location):
         store.active_blood_test_location = location
+        if not get_blood_test_positive(location):
+            blood_bench_reset()
+        reset_tool()
         renpy.hide_screen("inventory")
         renpy.show_screen("blood_test_screen", location=location)
         renpy.restart_interaction()
@@ -820,63 +996,6 @@ init -5 python:
         if not renpy.get_screen("inventory"):
             renpy.show_screen("open_inv")
         renpy.restart_interaction()
-
-    def apply_blood_test_reagent(location, reagent):
-        """Apply any unused reagent. Any order is accepted; incorrect order is scored quietly."""
-        if location not in BLOOD_TEST_LOCATIONS:
-            return
-
-        if reagent not in BLOOD_TEST_REAGENT_BITS:
-            return
-
-        if get_blood_test_positive(location):
-            renpy.notify(
-                "Presumptive testing is already complete for the {}. Collect a swab.".format(
-                    BLOOD_TEST_LABELS[location]
-                )
-            )
-            reset_tool()
-            return
-
-        if blood_test_has_reagent(location, reagent):
-            renpy.notify("That solution was already applied here.")
-            reset_tool()
-            return
-
-        bit = BLOOD_TEST_REAGENT_BITS[reagent]
-        new_mask = get_blood_test_mask(location) | bit
-        set_blood_test_mask(location, new_mask)
-
-        order = get_blood_test_order(location)
-        if order:
-            order = order + "|" + reagent
-        else:
-            order = reagent
-        set_blood_test_order(location, order)
-
-        renpy.notify("Solution applied.")
-
-        if new_mask == BLOOD_TEST_ALL_BITS:
-            applied_order = tuple(order.split("|"))
-            if applied_order != BLOOD_TEST_CORRECT_ORDER:
-                # Accept incorrect procedure, but record it without tutoring the player.
-                store.evidence_wrong_moves += 1
-                store.evidence_score = max(0, store.evidence_score - 10)
-                add_blood_test_mistake(location)
-
-            set_blood_test_positive(location, True)
-            renpy.notify(
-                "Pink reaction on the {}. Presumptive positive.".format(
-                    BLOOD_TEST_LABELS[location]
-                )
-            )
-            reset_tool()
-            # Show the result panel only after all three solutions are applied.
-            open_blood_test_screen(location)
-            return
-
-        reset_tool()
-        # Mid-test applications stay silent — inspect by clicking the stain.
 
     def collect_blood_swab(location):
         item_name = BLOOD_TEST_SWAB_ITEMS.get(location)
@@ -903,11 +1022,13 @@ init -5 python:
         tool = store.active_tool
 
         if tool in BLOOD_TEST_REAGENTS:
-            apply_blood_test_reagent(location, tool)
+            # Reagents go on a test swab at the bench, never on the stain.
+            open_blood_test_screen(location)
             return
 
         if tool == "swab_pack":
             if not get_blood_test_positive(location):
+                add_mistake("Swabbed Before Testing", spot=collection_spot_for_location(location))
                 store.evidence_wrong_moves += 1
                 store.evidence_score = max(0, store.evidence_score - 10)
                 reset_tool()
@@ -916,7 +1037,7 @@ init -5 python:
             collect_blood_swab(location)
             return
 
-        # Bare click on the stain: open the inspect / reaction panel only.
+        # Bare click on the stain: open the test bench.
         open_blood_test_screen(location)
 
     def click_pool_blood_direct():
@@ -928,6 +1049,7 @@ init -5 python:
 
     def submit_scalebar_label(is_correct=True):
         if not is_correct:
+            add_mistake("Wrong Scale Label", spot="fingerprint")
             store.evidence_wrong_moves += 1
             store.evidence_score = max(0, store.evidence_score - 10)
             renpy.notify("Incorrect scale selected! (Mistake recorded)")
@@ -940,13 +1062,13 @@ init -5 python:
         renpy.restart_interaction()
 
     def take_fingerprint_photo():
-        # Legacy fingerprint camera_setup_screen path — deactivated in favor of
-        # the overlay camera module. Kept as a no-op guard if the old screen is shown.
+        # Legacy camera_setup_screen path; opens the overlay camera instead.
         renpy.hide_screen("camera_setup_screen")
         open_crime_scene_camera("fingerprint")
 
     def submit_backing_card(is_correct):
         if not is_correct:
+            add_mistake("Wrong Backing Card Details", spot="fingerprint")
             store.evidence_wrong_moves += 1
             renpy.call_in_new_context("nina_backing_card_wrong")
             return
@@ -994,8 +1116,7 @@ init -5 python:
         return "F"
 
     def check_lab_transition():
-        # Queue Nina's dialogue once at least three items have been collected.
-        # A screen timer starts it later so collecting/packing is not interrupted.
+        # Queue Nina's lab prompt after 3 items; a timer starts it once the player is free.
         if (
             not store.asked_lab_transition
             and not store.lab_transition_pending
@@ -1028,15 +1149,18 @@ init -5 python:
         if any(renpy.get_screen(name) for name in blocking_screens):
             return
 
-        # If the player chose to hold evidence, allow them to finish packing or
-        # release it before Nina begins speaking.
+        # Wait while the player is holding evidence.
         if getattr(store, "held_evidence", None) is not None:
             return
 
         store.lab_transition_pending = False
         store.asked_lab_transition = True
         renpy.hide_screen("deferred_lab_transition")
-        renpy.jump("nina_lab_transition_dialogue")
+
+        # New context, so keeping looking returns the player to where they were.
+        if renpy.call_in_new_context("nina_lab_transition_dialogue"):
+            renpy.jump("lab_scene")
+        renpy.restart_interaction()
 
     def click_fingerprint_hotspot():
         tool = store.active_tool
@@ -1057,6 +1181,7 @@ init -5 python:
             
         # If swab is used, trigger warning, log mistake, and do NOT collect it
         if tool == "swab_pack":
+            add_mistake("Swab on Fingerprint", spot="fingerprint")
             store.evidence_wrong_moves += 1
             store.evidence_score = max(0, store.evidence_score - 10)
             renpy.call_in_new_context("nina_fingerprint_swab_warning")
@@ -1064,9 +1189,7 @@ init -5 python:
             renpy.restart_interaction()
             return
             
-        # Powder application (allowed, but flagged by Nina at the end of the scene
-        # as a suboptimal method for this metal surface — Hungarian Red + water is
-        # the preferred method here).
+        # Powder works but is flagged at the end; Hungarian Red suits metal better.
         if tool in ["black_granular_powder", "gray_granular_powder", "gray_magnetic_powder"]:
             if store.fingerprint_powder or store.fingerprint_dye_applied:
                 renpy.notify("This print has already been developed — no need for powder.")
@@ -1087,6 +1210,7 @@ init -5 python:
                 renpy.notify("Powder applied, revealing the print.")
                 reset_tool()
             elif tool == "gray_magnetic_powder":
+                add_mistake("Wrong Powder", spot="fingerprint")
                 store.evidence_wrong_moves += 1
                 store.evidence_score = max(0, store.evidence_score - 10)
                 renpy.call_in_new_context("nina_magnetic_powder_warning")
@@ -1094,7 +1218,7 @@ init -5 python:
             renpy.restart_interaction()
             return
 
-        # Hungarian Red dye — preferred method for this metal surface.
+        # Hungarian Red: preferred for this metal surface.
         if tool == "hungarian_red":
             if store.fingerprint_powder or store.fingerprint_dye_applied:
                 renpy.notify("This print has already been developed — no need for Hungarian Red.")
@@ -1107,7 +1231,7 @@ init -5 python:
             renpy.restart_interaction()
             return
 
-        # Distilled water — rinses the dye and develops the print.
+        # Distilled water rinses the dye and develops the print.
         if tool == "distilled_water":
             if store.fingerprint_powder:
                 renpy.notify("This print has already been developed.")
@@ -1134,6 +1258,7 @@ init -5 python:
         if tool == "scalebar":
             if not store.fingerprint_scalebar_placed:
                 if not store.fingerprint_powder:
+                    add_mistake("Scale Before Developing", spot="fingerprint")
                     store.evidence_wrong_moves += 1
                     store.evidence_score = max(0, store.evidence_score - 10)
                 renpy.show_screen("scalebar_label_screen")
@@ -1144,6 +1269,7 @@ init -5 python:
         if tool == "pencil_crayon":
             if not store.fingerprint_circled:
                 if not store.fingerprint_powder:
+                    add_mistake("Circled Before Developing", spot="fingerprint")
                     store.evidence_wrong_moves += 1
                     store.evidence_score = max(0, store.evidence_score - 10)
                     renpy.notify("Fingerprint circled with pencil crayon (Mistake recorded).")
@@ -1158,12 +1284,15 @@ init -5 python:
         if tool == "fingerprint_tape":
             if not store.fingerprint_tape_applied:
                 if not store.fingerprint_powder:
+                    add_mistake("Lifted Before Developing", spot="fingerprint")
                     store.evidence_wrong_moves += 1
                     store.evidence_score = max(0, store.evidence_score - 10)
                 if not store.fingerprint_scalebar_placed:
+                    add_mistake("Lifted Without a Scale", spot="fingerprint")
                     store.evidence_wrong_moves += 1
                     store.evidence_score = max(0, store.evidence_score - 10)
                 if not store.fingerprint_photo_taken:
+                    add_mistake("Lifted Before Photographing", spot="fingerprint")
                     store.evidence_wrong_moves += 1
                     store.evidence_score = max(0, store.evidence_score - 10)
                     
@@ -1176,6 +1305,7 @@ init -5 python:
         # Roller
         if tool == "roller":
             if not store.fingerprint_tape_applied:
+                add_mistake("Tape Not Applied First", spot="fingerprint", where="roller")
                 store.evidence_wrong_moves += 1
                 store.evidence_score = max(0, store.evidence_score - 10)
                 renpy.notify("Mistake: You must apply tape first!")
@@ -1190,6 +1320,7 @@ init -5 python:
         # Backing Card
         if tool == "backing_card":
             if not store.fingerprint_tape_applied:
+                add_mistake("Tape Not Applied First", spot="fingerprint", where="backing card")
                 store.evidence_wrong_moves += 1
                 store.evidence_score = max(0, store.evidence_score - 10)
                 renpy.notify("Mistake: You must apply tape before lifting!")
@@ -1213,9 +1344,15 @@ init -5 python:
             renpy.notify("You have no evidence bags left!")
             return
         
+        # Photographs are stored digitally; bagging one would waste a bag.
+        if "Photo" in store.held_evidence.name:
+            renpy.notify("Photographs are saved digitally. They don't need an evidence bag.")
+            return
+
         # Check if they are trying to pack a raw swab
         if store.held_evidence.name.startswith("Swab with Blood"):
-            # Trigger Nina's warning, record a mistake, and don't open the packing screen!
+            # Bare swab: warn and record a mistake instead of packing.
+            add_mistake("Swab Packed Without a Tube", spot=collection_spot_for_item(store.held_evidence.name))
             store.evidence_wrong_moves += 1
             store.evidence_score = max(0, store.evidence_score - 10)
             renpy.hide_screen("inventory")
@@ -1232,8 +1369,19 @@ init -5 python:
         renpy.restart_interaction()
 
     def finish_packing_evidence():
+        if store.held_evidence is None:
+            # Nothing to pack (e.g. the packing screen survived a rollback).
+            renpy.hide_screen("pack_evidence_screen")
+            renpy.restart_interaction()
+            return
+
         if not store.bag_sealed:
-            # Mistake recorded!
+            # Unsealed bag counts as a mistake.
+            add_mistake(
+                "Bag Not Sealed",
+                spot=collection_spot_for_item(store.held_evidence.name),
+                where=collection_short_name(store.held_evidence.name),
+            )
             store.evidence_wrong_moves += 1
             store.evidence_score = max(0, store.evidence_score - 10)
             renpy.notify("Mistake: You forgot to seal the evidence bag!")
@@ -1259,15 +1407,14 @@ init -5 python:
         store.bag_sealed = False
         renpy.hide_screen("pack_evidence_screen")
         
-        # Re-open inventory to the evidence tab so they can see the newly packed bag!
+        # Reopen the evidence tab to show the packed bag.
         if not store.asked_lab_transition:
             store.selected_inventory = store.evidence
             renpy.show_screen("inventory")
         renpy.restart_interaction()
 
     def toggle_hold_evidence(item):
-        # Clicking a tube that's already equipped somewhere unholds it again —
-        # it never left Evidence, so this just clears the equip slot.
+        # Using an already-equipped tube unequips it.
         if item is not None and item in (
             getattr(store, "prep_equipped_item", None),
             getattr(store, "extraction_machine_equipped", None),
