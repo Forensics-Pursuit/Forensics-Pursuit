@@ -452,12 +452,19 @@ screen pcr_plate_prep():
 
             null height 20
 
+            # Dev only: fill, seal, spin and clear the plate in one go.
+            if dev_mode and pcr_plate_phase != "done":
+                textbutton "Finish plate (dev)":
+                    style "lab_close_button"
+                    text_style "lab_close_button_text"
+                    action Function(dev_finish_pcr_plate)
+
             textbutton "Close":
                 style "lab_close_button"
                 text_style "lab_close_button_text"
                 action Return("cancel")
 
-    # Instructions dropdown — large readable text, drawn above the plate.
+    # Instructions dropdown - large readable text, drawn above the plate.
     vbox:
         xpos 20
         ypos 16
