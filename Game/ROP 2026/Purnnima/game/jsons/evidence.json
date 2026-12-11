@@ -1,0 +1,37 @@
+[
+    {
+        "name": "Carpet Packaged",
+        "image_name": "images/Toolbox Items/Nylon Bag.png",
+        "description": "Evidence Collection of Carpet Sample"
+    },
+
+    {
+        "name": "Floor Packaged",
+        "image_name": "images/Toolbox Items/Nylon Bag.png",
+        "description": "Evidence Collection of Floor Sample"
+    },
+
+    {
+        "name": "Floor",
+        "image_name": "images/Evidence/lab_floor_sample_jar.png",
+        "usable": true,
+        "description": "Burned Floor sample collected in evidence collection scene",
+        "action": "use_floor_sample_evidence"
+    },
+    {
+        "name": "Carpet",
+        "image_name": "images/Evidence/lab_carpet_jar.png",
+        "usable": true,
+        "description": "Burned Carpet sample collected in evidence collection scene",
+        "action": "use_carpet_sample_evidence"
+    },
+    {
+        "name": "Negative Control",
+        "image_name": "images/Toolbox Items/empty_mason_jar.png",
+        "usable": true,
+        "description": "Negative control sample for comparison",
+        "action": "use_negative_control_evidence"
+    }
+
+]
+

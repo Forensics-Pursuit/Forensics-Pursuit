@@ -1,0 +1,56 @@
+[
+    {
+        "specialty": "Fire Investigation",
+        "evidence": [
+          {
+            "name": "Carpet Sample",
+            "image": "images/Toolbox Items/Nylon Bag.png",
+            "description": "This is one of the fire debris samples collected from the living room during the scene examination. This sample was collected after documenting the area with photographs. It represents material taken from a suspected area of fire damage for ignitable liquid residue analysis.",
+            "truth_base": [
+              "The sample was collected from the living room",
+              "The living room was identified as the area of origin",
+              "Photos were taken before and after the sample was collected",
+              "The sample was analyzed using GC-MS / Gas Chromatography"
+            ]
+          },
+          {
+            "name": "Floor Sample",
+            "image": "images/Toolbox Items/Nylon Bag.png",
+            "description": "This is one of the fire debris samples collected from the living room during the scene examination. This sample was collected after documenting the area with photographs. It represents material taken from a suspected area of fire damage for ignitable liquid residue analysis.",
+            "truth_base": [
+              "The purpose of collecting the sample was to test for ignitable liquid residue",
+              "The living room was identified as the area of origin",
+              "The sample was preserved for laboratory analysis"
+            ]
+          },
+          {
+            "name": "Negative Control",
+            "image": "images/Toolbox Items/Nylon Bag.png",
+            "description": "This sample was collected by another investigator from an area away from the suspected origin. It is used as a comparison sample to help determine whether any ignitable liquid detected in the questioned samples is related to the suspected origin area rather than background contamination.",
+            "truth_base": [
+              "It helps rule out background contamination",
+              "The negative control was collected from an area away from the suspected origin",
+              "The negative control was collected by another investigator"
+            ]
+          }
+        ]
+    },
+  {
+    "specialty": "Forensic chemistry",
+    "evidence": [
+      {
+        "name": "Ignitable liquid residue analysis report ",
+        "image": "peaks.jpg",
+        "description": "The GC-MS results are used to determine whether ignitable liquid residue is present and to identify the general class of ignitable liquid detected. In this case, the carpet and floor samples showed results consistent with a light-to-medium petroleum distillate, while the couch sample was inconclusive. The analysis cannot identify the exact product used, but it can support classification of the residue into a general ignitable liquid class.",
+        "truth_base": [
+          "GC-MS or GCMS or gas chromatography was used to analyze samples",
+          "Light to medium petroleum distillate found in the collected sample",
+          "The analysis identified the general class of ignitable liquid, not the exact product",
+          "The exact liquid used cannot be determined from this result alone",
+          "The lab result supports the possibility that an ignitable liquid was used in the living room",
+          "Do not know who started the fire, out of my expertise"
+        ]
+      }
+    ]
+  }
+]
