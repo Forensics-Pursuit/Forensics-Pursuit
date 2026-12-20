@@ -317,6 +317,7 @@ label study_bg:
     show screen study_observe_label
     show screen open_inv
     show screen leave_lab_button_screen
+    show screen quit_button
 
     window hide
     # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
@@ -401,6 +402,7 @@ label study_lamp:
     show screen lamp_observe_label
     show screen open_inv
     show screen leave_lab_button_screen
+    show screen quit_button
     window hide
     # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
     while True:
@@ -463,6 +465,7 @@ label study_fingerprint_zoom:
     show screen fingerprint_zoom_label
     show screen open_inv
     show screen leave_lab_button_screen
+    show screen quit_button
     window hide
     # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
     while True:
@@ -476,6 +479,7 @@ label study_blood_pool:
     show screen blood_pool_observe_label
     show screen open_inv
     show screen leave_lab_button_screen
+    show screen quit_button
     window hide
     # Wait for a scene screen to jump elsewhere (a pause ends on skip or rollback).
     while True:
@@ -746,6 +750,7 @@ label nina_lab_transition_dialogue:
 
 label lab_scene:
     hide screen leave_lab_button_screen
+    hide screen quit_button
     hide screen fingerprint_zoom_label
     hide screen lamp_observe_label
     hide screen door_observe_label
