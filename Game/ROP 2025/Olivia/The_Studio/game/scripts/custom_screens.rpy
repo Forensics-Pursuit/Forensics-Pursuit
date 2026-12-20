@@ -96,7 +96,8 @@ screen toolbox_print():
             xpos x ypos y
             imagebutton:
                 sensitive tools[tool]
-                auto img at Transform(zoom=0.06 if "powder" in tool else 0.35)
+                # The silver powder art is drawn 12x smaller than the magnetic powder's.
+                auto img at Transform(zoom=0.72 if tool == "silver granular powder" else 0.06 if "powder" in tool else 0.35)
                 hovered Notify(tip)
                 action [SetDict(tools, tool, False)] + ([Jump(jump)] if jump else [])
 
@@ -118,7 +119,7 @@ screen toolbox_blood():
             action [
                 SetDict(tools, "swab", False),
                 If(analyzing["table"], Jump("table_swab")),
-                If(analyzing["splatter"], Jump("splatter_swab")),
+                If(analyzing["splatter"], Jump("stool_swab")),
                 If(analyzing["knife"] and not (analyzing["knife fingerprint"] or analyzing["knife fingerprint alt"]), Jump("knife_swab")),
                 If(analyzing["canvas"], Jump("canvas_swab"))]
 
@@ -387,7 +388,7 @@ screen outside_room():
 
 screen back_button():
     zorder 100
-    textbutton "Back" xpos 1800 ypos 1000 action Jump("crimescene")
+    textbutton "Back" xpos 1800 ypos 1000 action Jump("leave_inspection")
 
 # screen inspect_canvas():
 #     add "images/backgrounds/inspect_canvas.png" xpos 700 ypos 50
@@ -418,7 +419,6 @@ screen inspect_laptop():
     # ahead of time to predict images, which ticked this task off early.
     # The task is set in label click_laptop instead.
     $ default_mouse = "cursor"
-    add "images/backgrounds/inspect_laptop.png" 
 
     if current_tab == "emily":
         add "images/backgrounds/laptop_emily.png"

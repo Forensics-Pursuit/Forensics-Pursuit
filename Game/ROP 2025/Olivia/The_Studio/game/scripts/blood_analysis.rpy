@@ -22,7 +22,7 @@ label click_canvas:
     scene inspect_canvas
     show screen back_button
 
-    if analyzed["canvas presumptive"]:
+    if tasks["Analyze the canvas"]:
         $ analyzing["canvas"] = False
         s "You've already inspected the canvas."
         call crimescene from _call_crimescene
@@ -47,9 +47,9 @@ label click_stool:
     scene inspect_stool
     show screen back_button
 
-    if analyzed["splatter presumptive"]:
+    if tasks["Analyze the splatter by the stool"]:
         $ analyzing["stool"] = False
-        s normal3 "You've finished analyzing the splatter."
+        s normal "You've finished analyzing the splatter."
         call crimescene from _call_crimescene_1
 
     $ analyzing["stool"] = True
@@ -72,7 +72,7 @@ label click_knife:
     scene inspect_knife
     show screen back_button
 
-    if analyzed["knife presumptive"] and analyzed["knife fingerprint"] and analyzed["knife fingerprint alt"] :
+    if tasks["Analyze the blood on the knife"] and analyzed["knife fingerprint"] and analyzed["knife fingerprint alt"] :
         $ analyzing["knife"] = False
         s "You've already inspected the knife"
         call crimescene from _call_crimescene_2
@@ -85,7 +85,7 @@ label click_knife:
         "New photo added to evidence."
 
     $ add_tools_to_toolbox(["Swab Pack"])
-    if not analyzed["knife presumptive"]:
+    if not tasks["Analyze the blood on the knife"]:
         $ add_toolbox_blood_items()
     if not (analyzed["knife fingerprint"] and analyzed["knife fingerprint alt"]):
         $ remove_toolbox_items()
@@ -103,9 +103,9 @@ label click_table:
     scene inspect_table
     show screen back_button
 
-    if analyzed["table presumptive"]:
+    if tasks["Analyze the table"]:
         $ analyzing["table"] = False
-        s normal2 "You've already inspected the table"
+        s normal "You've already inspected the table"
         call crimescene from _call_crimescene_3
 
     $ analyzing["table"] = True
@@ -228,7 +228,7 @@ label sample:
             hide red swab
             show screen bloody_swab
             $ remove_toolbox_items()
-            $ add_tools_to_toolbox(["Ethanol", "Reagent", "Hydrogen Peroxide"])
+            $ add_tools_to_toolbox(["Ethanol", "Phenolphthalin", "Hydrogen Peroxide"])
             $ show_toolbox()
             call screen inventory
 
@@ -243,7 +243,7 @@ label trash:
             $ player_kastle_meyer_order = []
             hide screen toolbox_presumptive
             if analyzing["stool"]:
-                jump splatter
+                jump click_stool
         "No":
             show screen bloody_swab
             $ show_toolbox()
@@ -257,7 +257,7 @@ label presumptive:
     elif default_mouse == "reagent":
         $ player_kastle_meyer_order.append("r")
         $ default_mouse = "default"
-        "A drop of phenolpthalin has been added to the sample."
+        "A drop of phenolphthalin has been added to the sample."
     elif default_mouse == "hydrogen":
         $ player_kastle_meyer_order.append("h")
         $ default_mouse = "default"
@@ -285,7 +285,8 @@ label presumptive:
             show pink swab at Transform(xpos=0.4, ypos=0.3)
             "The results of this test show that this substance appears to be blood."
         else:
-            "The results of this test show that this substance does not appear to be blood."
+            show red swab at Transform(xpos=0.4, ypos=0.3)
+            "The swab didn't turn pink. This substance does not appear to be blood."
 
         if analyzing["stool"]:
             $ analyzed["splatter presumptive"] = True
@@ -300,6 +301,24 @@ label presumptive:
         $ player_kastle_meyer_order = []
         $ remove_toolbox_items()
         $ tested_swab = True
+
+        # The table stain is a red herring (paint): the right call is to leave it.
+        if analyzing["table"]:
+            menu:
+                "What would you like to do?"
+                "Leave it, it's not blood":
+                    hide red swab
+                    $ tested_swab = False
+                    $ analyzing["table"] = False
+                    $ tasks["Analyze the table"] = True
+                    $ custom_notify("Analyzed the table!", True)
+                    $ update_progress()
+                    jump crimescene
+                "Collect it anyway":
+                    hide red swab
+                    $ add_sample_mistake("Non-Blood Collected")
+                    $ tested_swab = False
+                    jump table_swab
 
         # The tested swab has chemicals on it, so it shouldn't be packaged.
         menu:
@@ -316,8 +335,6 @@ label presumptive:
                     jump canvas_swab
                 elif analyzing["knife"]:
                     jump knife_swab
-                else:
-                    jump table_swab
 
     else:
         show screen bloody_swab
@@ -327,6 +344,7 @@ label presumptive:
 # Splatter packaging
 label splatter_alt:
     $ check_presumptive_done()
+    $ show_pink = tested_swab
     if tested_swab:
         $ add_sample_mistake("Test Swab Collected")
         $ tested_swab = False
@@ -340,7 +358,10 @@ label splatter_alt:
         scene inspect_knife
     elif analyzing["table"]:
         scene inspect_table
-    show red swab at Transform(xpos=0.4, ypos=0.3)
+    if show_pink:
+        show pink swab as red at Transform(xpos=0.4, ypos=0.3)
+    else:
+        show red swab at Transform(xpos=0.4, ypos=0.3)
     $ tools["tube"] = True
     $ show_toolbox()
     call screen inventory
@@ -395,8 +416,26 @@ label splatter_packaging_3:
         $ analyzing["table"] = False
         $ analyzed["table presumptive"] = True
         $ tasks["Analyze the table"] = True
+        $ add_sample_mistake("Non-Blood Collected")
         $ custom_notify("Analyzed the table!", True)
         $ add_to_evidence(["Table Stain Sample"])
         hide casefile_evidence_idle
     $ update_progress()
     call crimescene from _call_crimescene_4
+
+# Back button from an inspect scene. Clears whatever was in progress so the next
+# spot the player opens doesn't think it's still working on this one (e.g. going
+# back from the knife and then testing the table used to show the knife).
+label leave_inspection:
+    python:
+        for key in analyzing:
+            analyzing[key] = False
+        player_kastle_meyer_order = []
+        tested_swab = False
+        default_mouse = "default"
+        for name in ("bloody_swab", "toolbox_presumptive", "dark_overlay_with_mouse",
+                     "sample_to_tube", "tube_to_bag", "tape_to_bag", "fingerprint_to_bag"):
+            renpy.hide_screen(name)
+        hide_all_inventory()
+        remove_toolbox_items()
+    jump crimescene

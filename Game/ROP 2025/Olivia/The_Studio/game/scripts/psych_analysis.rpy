@@ -11,22 +11,25 @@ label click_folder:
     scene inspect_folder
 
     if analyzed["folder"]:
-        $ analyzing["folder"] = False
-        s normal "You've already inspected the folder."
+        s normal "You've already handed the folder over to the police."
         jump crimescene
 
-    $ analyzing["folder"] = True
-    $ tools["bag"] = True
-    $ add_tools_to_toolbox(["Evidence Bag", "Tube", "Tamper Evident Tape"])
-    $ show_toolbox()
-    call screen inventory
+    # Documents don't need lab testing, so forensics doesn't collect them.
+    # Handing them to the police is optional and isn't graded.
+    menu:
+        "This folder doesn't need any lab testing. What would you like to do with it?"
+        "Hand it over to the police":
+            $ analyzed["folder"] = True
+            "The folder has been handed over to the police."
+        "Leave it":
+            pass
+    jump crimescene
 
 label click_laptop:
     $ default_mouse = "default"
     hide screen casefile_physical
     hide screen casefile_photos
     hide screen notebook_screen
-    $ tasks["Inspect the computer"] = True
     call screen inspect_laptop
 
 label click_letters:
@@ -38,17 +41,21 @@ label click_letters:
 
     if analyzed["letters"]:
         scene no_letters
-        $ analyzing["letters"] = False
-        s normal "You've already inspected the letters."
+        s normal "You've already handed the letters over to the police."
         jump crimescene
 
     scene inspect_letters
 
-    $ analyzing["letters"] = True
-    $ tools["bag"] = True
-    $ add_tools_to_toolbox(["Evidence Bag", "Tube", "Tamper Evident Tape"])
-    $ show_toolbox()
-    call screen inventory
+    # Like the folder, the letters don't need lab testing (optional, not graded).
+    menu:
+        "These letters don't need any lab testing. What would you like to do with them?"
+        "Hand them over to the police":
+            $ analyzed["letters"] = True
+            scene no_letters
+            "The letters have been handed over to the police."
+        "Leave them":
+            pass
+    jump crimescene
 
 label click_drawer:
     $ remove_toolbox_items()

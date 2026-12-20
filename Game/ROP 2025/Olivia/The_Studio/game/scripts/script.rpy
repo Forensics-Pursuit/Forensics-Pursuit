@@ -10,9 +10,6 @@ default tasks = {
     "Analyze the blood on the knife": False,
     "Analyze the fingerprints (2) on the knife": False,
     "Analyze the table": False,
-    "Inspect the computer": False,
-    "Package the folder": False,
-    "Package the letters": False
 }
 
 # Used for tool sensitivity in the toolbox screens defined in custom_screens.rpy

@@ -94,9 +94,6 @@ init python:
         """Mistakes that can only be checked once the player is done."""
         add_missing_evidence_mistakes()
 
-        if not tasks["Inspect the computer"]:
-            add_mistake("Computer Not Inspected", spot="laptop")
-
 
 # QUIT BUTTON -----------------------------------------------------------------
 
@@ -136,12 +133,12 @@ label review_mistakes:
     s "Let's see how you did!"
 
     # Performance Results rubric, then the Mistakes clipboard.
-    call show_results
+    call show_results from _call_show_results
 
     # Done was pressed: the clipboard is gone, Nina signs off, back to the main menu.
     show nina normal at right
     s "Great work today!"
 
-    # (Level Select test) Save the stars shown on the level selector.
-    $ record_level_stars("studio", studio_stars_earned())
-    $ MainMenu(confirm=False)()
+    # Records the stars (from the Performance Results score) and goes back to
+    # the level selector.
+    jump ls_level_complete

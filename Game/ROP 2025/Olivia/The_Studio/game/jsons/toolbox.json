@@ -52,7 +52,7 @@
         "action": "use_ethanol"
     },
     {
-        "name": "Reagent",
+        "name": "Phenolphthalin",
         "image_name": "toolbox-reagent",
         "usable": true,
         "action": "use_reagent"

@@ -183,6 +183,9 @@ init python:
     build.classify('**/.**', None)
     build.classify('**/#**', None)
     build.classify('**/thumbs.db', None)
+    # Automated tests (game/tests/) and the level merge tool aren't shipped.
+    build.classify('game/tests/**', None)
+    build.classify('tools/**', None)
 
     ## To archive files, classify them as 'archive'.
 

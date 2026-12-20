@@ -384,7 +384,7 @@ screen studio_main_menu():
 
     add gui.main_menu_background
 
-    textbutton _("Play") xalign 0.5 yalign 0.63 action Start() style "start_button"
+    textbutton _("Play") xalign 0.5 yalign 0.63 action Start("ls_run_level") style "start_button"
 
     ## Esc goes back to the level selector.
     key "game_menu" action Show("select_level", transition=Dissolve(0.3))
