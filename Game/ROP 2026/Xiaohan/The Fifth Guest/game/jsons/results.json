@@ -12,7 +12,8 @@
         {"category": "examination", "check": "results_check_lamp_swab", "label": "swabbed the lamp stain?"},
         {"category": "examination", "check": "results_check_pool_swab", "label": "swabbed the blood pool?"},
         {"category": "examination", "evidence": "Fingerprint", "label": "lifted the fingerprint?"},
-        {"category": "preservation", "check": "results_check_swabs_in_tubes", "label": "put the swabs in tubes?"},
+        {"category": "preservation", "check": "results_check_lamp_tube", "label": "put the lamp swab in a tube?"},
+        {"category": "preservation", "check": "results_check_pool_tube", "label": "put the blood pool swab in a tube?"},
         {"category": "preservation", "check": "results_check_all_sealed", "label": "bagged and sealed the evidence?"}
     ],
     "spots": [

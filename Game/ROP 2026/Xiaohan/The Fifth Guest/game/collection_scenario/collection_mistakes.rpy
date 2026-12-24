@@ -66,9 +66,11 @@ init python:
     def results_check_pool_swab():
         return bool(collection_evidence_names() & POOL_SWAB_NAMES)
 
-    def results_check_swabs_in_tubes():
-        names = collection_evidence_names()
-        return "Tube with Swab (Lamp)" in names and bool(names & POOL_TUBE_NAMES)
+    def results_check_lamp_tube():
+        return "Tube with Swab (Lamp)" in collection_evidence_names()
+
+    def results_check_pool_tube():
+        return bool(collection_evidence_names() & POOL_TUBE_NAMES)
 
     def results_check_all_sealed():
         physical = [
