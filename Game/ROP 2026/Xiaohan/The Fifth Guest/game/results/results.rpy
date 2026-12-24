@@ -6,14 +6,15 @@
 #
 #     1. jsons/results.json with:
 #         - "mistakes_file": the level's mistakes json (each mistake has name,
-#           image_name and description, like inventory items).
+#           image_name and description, like inventory items, and an optional
+#           "category" shown above it on the Mistakes clipboard).
 #         - "steps": the graded investigation steps, in order. Each step has a
 #           "label" (the text shown on the rubric) and either:
 #               "task": a key in the level's `tasks` dict (done when True), or
-#               "evidence": an evidence item name (done when it's in the evidence inventory).
+#               "evidence": an evidence item name (done when it's in the evidence inventory), or
 #               "check": a function name; done when it returns True.
 #           The grade is one mark per completed step.
-#           Optional "category": one of identify / process / collect / preserve.
+#           Optional "category": one of ppe / documentation / examination / preservation.
 #           The rubric then groups the steps under those headings (in that
 #           order), and leaves out any heading with no steps.
 #         - "spots": the places in the level where mistakes can happen, in the
@@ -31,13 +32,17 @@
 #
 # Up to 9 spots fit on the Mistakes clipboard (3 x 3).
 
-# The furthest rubric page the player has looked at (0 = the first page).
-# The right arrow to the Mistakes clipboard stays greyed out until every
-# rubric page has been seen.
-default results_pages_seen = 0
+# True once the player has scrolled to the bottom of the rubric checklist.
+# The right arrow to the Mistakes clipboard stays greyed out until then.
+default results_seen_all = False
 
 define results_font = "gui/fonts/PatrickHand-Regular.ttf"
 
+
+# The little triangle in front of each mistake's category on the Mistakes
+# clipboard: the rubric's heading arrow, made smaller and nudged down to sit
+# in line with the capital letters.
+image results_category_bullet = Transform("images/results/heading_arrow.png", zoom=0.6, yoffset=15)
 
 init python:
     import json
@@ -55,6 +60,12 @@ init python:
 
     results_config = load_results("jsons/results.json")
     results_mistake_items = load_items(results_config["mistakes_file"])
+
+    # Rubric category for each mistake ("category" in the mistakes json): PPE,
+    # Evidence Documentation, Evidence Examination or Evidence Preservation.
+    with renpy.file(results_config["mistakes_file"]) as f:
+        results_mistake_categories = {m["name"]: m.get("category")
+                                      for m in json.loads(f.read().decode("utf-8-sig"))}
 
     # RECORDING MISTAKES -------------------------------------------------------
 
@@ -74,6 +85,7 @@ init python:
         mistake = Item(base.name, base.image_name, base.description)
         mistake.spot = spot
         mistake.where = where
+        mistake.category = results_mistake_categories.get(name)
         mistake_inventory.add_to_inventory(mistake)
 
     def collected_evidence_names():
@@ -104,10 +116,10 @@ init python:
         return [(step["label"], results_step_done(step)) for step in results_config["steps"]]
 
     RESULTS_CATEGORIES = [
-        ("identify", "Identify"),
-        ("process", "Process"),
-        ("collect", "Collect"),
-        ("preserve", "Preserve"),
+        ("ppe", "PPE"),
+        ("documentation", "Evidence Documentation"),
+        ("examination", "Evidence Examination"),
+        ("preservation", "Evidence Preservation"),
     ]
 
     def results_rubric_rows():
@@ -128,52 +140,39 @@ init python:
         rows.extend(("step", s) for c, s in steps if c not in known)
         return rows
 
-    # The ruled lines on the rubric paper (y of each line, top to bottom).
-    # Each checklist row is written on one of these lines.
-    RESULTS_LINES = [296, 357, 418, 478, 539, 599, 660, 721, 781, 842, 902, 963, 1023]
-    # Page 1 starts on the 4th line (under "Grade:" and the percentage circle);
-    # later pages start on the 2nd line.
-    RESULTS_FIRST_LINE = [3, 1]
+    # SCROLLING CHECKLIST ------------------------------------------------------
+    # The rubric paper's ruled lines are evenly spaced (y 296 to 1023, 13 lines).
+    # The grade sits on the top three; the checklist uses the other ten and
+    # scrolls underneath the grade one line at a time, so every row always
+    # sits on a ruled line.
+    RESULTS_LINE_STEP = (1023 - 296) / 12.0
+    RESULTS_FIRST_ROW_LINE = 478              # the 4th ruled line
+    RESULTS_ROW_HEIGHT = 50                   # a row is the 50px just above its line
+    RESULTS_VISIBLE_ROWS = 10
+    RESULTS_LIST_TOP = RESULTS_FIRST_ROW_LINE - RESULTS_ROW_HEIGHT - 6
+    RESULTS_LIST_HEIGHT = 1030 - RESULTS_LIST_TOP
 
-    def results_page_lines(page):
-        start = RESULTS_FIRST_LINE[0] if page == 0 else RESULTS_FIRST_LINE[1]
-        return RESULTS_LINES[start:]
+    def results_row_y(i):
+        """Top of checklist row i, inside the scrolling list."""
+        return int(round(RESULTS_FIRST_ROW_LINE - RESULTS_ROW_HEIGHT - RESULTS_LIST_TOP + i * RESULTS_LINE_STEP))
 
-    def results_rubric_pages():
-        """Splits the checklist rows into pages: [(rows, more_follow), ...].
+    def results_list_height(rows):
+        """Height of the scrolling list's contents, so that scrolling to the
+        bottom lands exactly on a line."""
+        extra = max(0, len(rows) - RESULTS_VISIBLE_ROWS)
+        return RESULTS_LIST_HEIGHT + int(round(extra * RESULTS_LINE_STEP))
 
-        A category (its heading and steps) is never split between pages; if it
-        doesn't fit, it moves to the next page. When another page follows, the
-        last line of the page is kept free for "...". A category too long to
-        fit on a page of its own is the only thing that gets split, and its
-        heading is repeated on the next page.
-        """
-        blocks = []
-        for row in results_rubric_rows():
-            if row[0] == "header" or not blocks or blocks[-1][0][0] != "header":
-                blocks.append([row])
-            else:
-                blocks[-1].append(row)
+    def results_scroll_moved(adj, value):
+        """Unlocks the Mistakes arrow once the player scrolls to the bottom."""
+        if value >= adj.range - 1:
+            store.results_seen_all = True
+        return None
 
-        pages = []
-        while True:
-            capacity = len(results_page_lines(len(pages)))
-            if sum(len(b) for b in blocks) <= capacity:
-                pages.append(([row for b in blocks for row in b], False))
-                return pages
-
-            room = capacity - 1 # last line is for "..."
-            page = []
-            while blocks and len(page) + len(blocks[0]) <= room:
-                page.extend(blocks.pop(0))
-
-            if not page:
-                block = blocks[0]
-                page = block[:room]
-                rest = block[room:]
-                blocks[0] = ([block[0]] if block[0][0] == "header" else []) + rest
-
-            pages.append((page, True))
+    def results_make_adjustment():
+        adj = ui.adjustment(step=RESULTS_LINE_STEP, force_step=True, raw_changed=results_scroll_moved)
+        # Redraw the screen on reaching the bottom, so the arrow unlocks straight away.
+        adj.restart_interaction_at_limit = True
+        return adj
 
     def results_grade_color(percent):
         """Grade colour: red under 40%, yellow 40-69%, light green 70-79%,
@@ -218,119 +217,103 @@ screen results_1():
     modal True
     add Solid("#0009")
 
-    # Which rubric page is showing (0 = the first, with the grade).
-    default page = 0
+    # Scroll position of the checklist.
+    default scroll = results_make_adjustment()
 
     $ done, total, percent = results_grade()
-    $ pages = results_rubric_pages()
-    $ rows, more_follow = pages[page]
-    $ lines = results_page_lines(page)
+    $ rows = results_rubric_rows()
 
     fixed:
         xysize (735, 1080)
         xalign 0.5
 
-        if page == 0:
-            add "images/results/rubric_blank.png"
+        add "images/results/rubric_blank.png"
 
-            # Grade (next to "Grade:") and percentage (inside the red circle).
-            text "[done]/[total]":
-                font results_font
-                size 52
-                color results_grade_color(percent)
-                xpos 216
-                ypos 296
+        # Grade (next to "Grade:") and percentage (inside the red circle).
+        # These stay put while the checklist scrolls.
+        text "[done]/[total]":
+            font results_font
+            size 52
+            color results_grade_color(percent)
+            xpos 216
+            ypos 296
 
-            text "[percent]%":
-                font results_font
-                size 54
-                color "#a3161a"
-                xcenter 619
-                ycenter 382
-        else:
-            add "images/results/rubric_blank_page2.png"
+        text "[percent]%":
+            font results_font
+            size 54
+            color "#a3161a"
+            xcenter 619
+            ycenter 382
 
-        # Checklist: each row is written on one of the paper's ruled lines.
-        for i, (kind, row) in enumerate(rows):
+        # Checklist: scrolls with the mouse wheel / trackpad, one ruled line at
+        # a time. Each row is written on one of the paper's ruled lines.
+        # (It starts 30px left of the rows to leave room for the heading arrows.)
+        viewport:
+            xpos 42
+            ypos RESULTS_LIST_TOP
+            xysize (670, RESULTS_LIST_HEIGHT)
+            mousewheel True
+            yadjustment scroll
+
             fixed:
-                xpos 72
-                ypos lines[i] - 50
-                xysize (640, 50)
+                xysize (670, results_list_height(rows))
 
-                if kind == "header":
-                    # "▶ Identify:" heading, a little left of the steps.
-                    add "images/results/heading_arrow.png" xpos -24 yalign 0.5
-                    text "[row]:":
-                        font results_font
-                        size 40
-                        bold True
-                        italic True
-                        color "#3b3b3b"
-                        yalign 0.5
+                for i, (kind, row) in enumerate(rows):
+                    fixed:
+                        xpos 30
+                        ypos results_row_y(i)
+                        xysize (640, RESULTS_ROW_HEIGHT)
 
-                else:
-                    $ label, step_done = row
-                    if step_done:
-                        add "images/results/checkbox_done.png" xpos 20 yalign 0.5
-                        text "{s}[label]{/s}":
-                            font results_font
-                            size 38
-                            color "#a9a9a9"
-                            xpos 68
-                            yalign 0.5
-                    else:
-                        add "images/results/checkbox_empty.png" xpos 26 yalign 0.5
-                        text "[label]":
-                            font results_font
-                            size 38
-                            color "#3b3b3b"
-                            xpos 68
-                            yalign 0.5
+                        if kind == "header":
+                            # "▶ Evidence Examination:" heading, a little left of the steps.
+                            add "images/results/heading_arrow.png" xpos -24 yalign 0.5
+                            text "[row]:":
+                                font results_font
+                                size 40
+                                bold True
+                                italic True
+                                color "#3b3b3b"
+                                yalign 0.5
 
-        # More on the next page: "..." on the bottom line, and a down arrow in
-        # the bottom-right corner of the clipboard.
-        if more_follow:
+                        else:
+                            $ label, step_done = row
+                            if step_done:
+                                add "images/results/checkbox_done.png" xpos 20 yalign 0.5
+                                text "{s}[label]{/s}":
+                                    font results_font
+                                    size 38
+                                    color "#a9a9a9"
+                                    xpos 68
+                                    yalign 0.5
+                            else:
+                                add "images/results/checkbox_empty.png" xpos 26 yalign 0.5
+                                text "[label]":
+                                    font results_font
+                                    size 38
+                                    color "#3b3b3b"
+                                    xpos 68
+                                    yalign 0.5
+
+        # "..." in the bottom-right corner while there's more checklist below.
+        # (Before the list is first drawn its range is 0, so it shows then too.
+        # The screen refreshes on reaching / leaving the bottom.)
+        if len(rows) > RESULTS_VISIBLE_ROWS and not (scroll.range and scroll.value >= scroll.range - 1):
             text "...":
                 font results_font
-                size 40
+                size 72
                 color "#3b3b3b"
-                xpos 72
-                yanchor 0.5
-                ypos lines[-1] - 25
-
-            imagebutton:
-                # The screen's arrow, turned down, with a dark backing so it shows on paper.
-                auto "images/results/arrow_down_%s.png"
-                at Transform(zoom=0.6)
-                xanchor 0.5
-                yanchor 0.5
-                xpos 664
-                ypos 1000
-                action [
-                    SetScreenVariable("page", page + 1),
-                    SetVariable("results_pages_seen", max(results_pages_seen, page + 1)),
-                ]
-
-        # Later pages: an up arrow in the top-right corner of the paper (beside
-        # the clip) goes back a page.
-        if page > 0:
-            imagebutton:
-                # The screen's arrow, turned up, with a dark backing so it shows on paper.
-                auto "images/results/arrow_up_%s.png"
-                at Transform(zoom=0.6)
-                xanchor 0.5
-                yanchor 0.5
-                xpos 664
-                ypos 212
-                action SetScreenVariable("page", page - 1)
+                xanchor 1.0
+                xpos 650
+                yanchor 1.0
+                ypos 1034
 
     # Next: go to the Mistakes clipboard. Greyed out until the player has
-    # looked at every rubric page.
+    # scrolled to the bottom of the checklist (or it all fits on the paper).
     imagebutton:
         idle "ui/inventory-arrow-right-enabled-idle.png"
         hover "ui/inventory-arrow-right-enabled-hover.png"
         insensitive "images/results/arrow_right_disabled.png"
-        sensitive results_pages_seen >= len(pages) - 1
+        sensitive (results_seen_all or len(rows) <= RESULTS_VISIBLE_ROWS)
         xalign 1.0
         yalign 1.0
         xoffset -40
@@ -385,7 +368,9 @@ screen results_2():
         $ tip_lines = []
         for m in tip_mistakes:
             $ heading = m.name if not getattr(m, "where", None) else "{} ({})".format(m.name, m.where)
-            $ tip_lines.append("{color=#b3161a}" + heading + ":{/color} " + m.description)
+            # Category label, with the rubric's little triangle as a bullet.
+            $ category = getattr(m, "category", None)
+            $ tip_lines.append(("{size=-4}{color=#6b6b6b}{image=results_category_bullet} " + category.upper() + "{/color}{/size}\n" if category else "") + "{color=#b3161a}" + heading + ":{/color} " + m.description)
         # More than 3 mistakes: split into two columns with smaller text.
         $ half = (len(tip_lines) + 1) // 2
         $ tip_columns = [tip_lines] if len(tip_lines) <= 3 else [tip_lines[:half], tip_lines[half:]]
@@ -452,7 +437,7 @@ screen results_2():
 # Shows the two results screens in order. The back arrow on results_2 returns
 # "back", which goes round again to results_1.
 label show_results:
-    $ results_pages_seen = 0
+    $ results_seen_all = False
 
 # Coming back from the Mistakes clipboard doesn't lock the right arrow again.
 label show_results_again:
